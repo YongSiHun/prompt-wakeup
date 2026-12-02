@@ -24,13 +24,15 @@ it.each(["취소", "Escape", "배경"])(
       else fireEvent.click(dialog, { clientX: -10, clientY: -10 });
     };
     dismiss();
-    expect(screen.getByText(/저장하지 않은 내용은 사라집니다/)).toBeTruthy();
+    expect(screen.getByText(/작성 중인 내용이 사라집니다/)).toBeTruthy();
     expect(close).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "계속 작성" }));
     dismiss();
     fireEvent.click(screen.getByRole("button", { name: "저장하지 않고 닫기" }));
     expect(close).toHaveBeenCalledOnce();
-    expect(screen.queryByRole("heading")).toBeNull();
+    expect(
+      screen.getByRole("heading", { name: "변경 내용을 버릴까요?" }),
+    ).toBeTruthy();
     expect(screen.queryByRole("button", { name: "닫기" })).toBeNull();
   },
 );

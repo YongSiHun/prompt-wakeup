@@ -22,12 +22,7 @@ export function SchedulePage() {
   const edit = useCallback((schedule: Schedule) => setEditor(schedule), []);
   return (
     <>
-      <ScheduleSummary schedules={pending} />
       <ScheduleList schedules={pending} onCreate={create} onEdit={edit} />
-      <p className="hint">
-        사용량 제한 해제 시각은 직접 입력합니다. 예약 실패 시 자동 재시도하지
-        않습니다.
-      </p>
       {editor && (
         <ScheduleForm
           schedule={editor === "new" ? undefined : editor}
@@ -35,27 +30,6 @@ export function SchedulePage() {
         />
       )}
     </>
-  );
-}
-// UI: 다음 예약·개수.
-function ScheduleSummary({ schedules }: { schedules: Schedule[] }) {
-  const next = schedules[0];
-  return (
-    <div className="stats">
-      <section>
-        <small>다음 예약</small>
-        <strong>
-          {next ? formatTime(next.scheduled_at) : "예정된 작업 없음"}
-        </strong>
-      </section>
-      <section>
-        <small>대기 중인 예약</small>
-        <strong>
-          {schedules.length}
-          <em>개</em>
-        </strong>
-      </section>
-    </div>
   );
 }
 type ListProps = {
@@ -71,14 +45,22 @@ function ScheduleList({ schedules, onCreate, onEdit }: ListProps) {
         <h2>
           예약 작업 <small>{schedules.length}</small>
         </h2>
-        <button className="primary" onClick={onCreate}>
-          + 새 예약
-        </button>
+        {schedules.length > 0 && (
+          <button className="primary" onClick={onCreate}>
+            새 예약
+          </button>
+        )}
       </div>
       {schedules.length === 0 ? (
         <EmptySchedules onCreate={onCreate} />
       ) : (
         <div className="schedule-list">
+          <p className="next-time">
+            다음 실행{" "}
+            <time dateTime={schedules[0].scheduled_at}>
+              {formatTime(schedules[0].scheduled_at)}
+            </time>
+          </p>
           {schedules.map((schedule) => (
             <ScheduleCard
               key={schedule.id}
@@ -96,9 +78,11 @@ function EmptySchedules({ onCreate }: { onCreate: () => void }) {
   return (
     <div className="empty">
       <span className="empty-icon">◷</span>
-      <h3>깨울 프롬프트를 예약해 보세요</h3>
-      <p>작업 폴더와 프롬프트를 정하고, 실행할 시간을 선택하세요.</p>
-      <button onClick={onCreate}>첫 예약 만들기</button>
+      <h3>예정된 작업이 없습니다</h3>
+      <p>실행할 프롬프트와 시간을 정해 첫 작업을 예약하세요.</p>
+      <button className="primary" onClick={onCreate}>
+        첫 예약 만들기
+      </button>
     </div>
   );
 }

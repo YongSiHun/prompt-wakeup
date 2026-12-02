@@ -13,6 +13,7 @@ export function ConfirmButton({
   disabled,
   title,
   ariaLabel,
+  destructive = true,
   onConfirm,
 }: {
   name: string;
@@ -24,6 +25,7 @@ export function ConfirmButton({
   disabled?: boolean;
   title?: string;
   ariaLabel?: string;
+  destructive?: boolean;
   onConfirm: () => Promise<boolean>;
 }) {
   const [confirming, setConfirming] = useState(false);
@@ -42,7 +44,7 @@ export function ConfirmButton({
   return (
     <>
       <button
-        className="danger"
+        className={destructive ? "danger" : undefined}
         disabled={disabled || busy}
         title={title}
         aria-label={ariaLabel}
@@ -64,7 +66,7 @@ export function ConfirmButton({
               {cancelLabel}
             </ModalCancelButton>
             <button
-              className="danger"
+              className={destructive ? "danger" : "primary"}
               disabled={disabled || busy}
               onClick={() => void confirm()}
             >

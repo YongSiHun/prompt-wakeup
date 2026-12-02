@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { desktop } from "../../data/desktop";
 import type { ExecutionRecord } from "../../types";
 
 // I/O: 출력 조회·갱신.
@@ -20,9 +20,7 @@ export function useExecutionOutput(record: ExecutionRecord) {
     // IPC: 최신 조회 반영.
     async function refresh() {
       try {
-        const text = await invoke<string>("execution_output", {
-          id: record.id,
-        });
+        const text = await desktop.readOutput(record.id);
         publish(text || "", null);
       } catch (cause) {
         publish(null, String(cause));

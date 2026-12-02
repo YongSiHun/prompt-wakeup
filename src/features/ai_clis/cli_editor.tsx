@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from "react";
-import { open } from "@tauri-apps/plugin-dialog";
+import { useId, useState, type FormEvent } from "react";
+import { desktop } from "../../data/desktop";
 import { Modal, ModalCancelButton } from "../../components/modal";
 import { useAppStore } from "../../stores/app_store";
 import { cliKinds, type CliInfo, type CliKind } from "../../types";
@@ -15,6 +15,7 @@ export function CliEditor({
   onClose: () => void;
   onSaved?: (cli: CliInfo) => void;
 }) {
+  const pathId = useId();
   const [kind, setKind] = useState<CliKind | "">(cli?.kind ?? "");
   const [path, setPath] = useState(cli?.executable_path ?? "");
   const [busy, setBusy] = useState(false);
@@ -22,11 +23,7 @@ export function CliEditor({
   // I/O: 실행 파일 선택.
   async function browse() {
     try {
-      const selected = await open({
-        title: "CLI 실행 파일 선택",
-        multiple: false,
-        directory: false,
-      });
+      const selected = await desktop.chooseExecutable("CLI 실행 파일 선택");
       if (typeof selected === "string") setPath(selected);
     } catch (error) {
       store.setError(String(error));
@@ -51,6 +48,9 @@ export function CliEditor({
   return (
     <Modal
       title={cli ? "CLI 수정" : "CLI 추가"}
+      confirmDismiss={
+        kind !== (cli?.kind ?? "") || path !== (cli?.executable_path ?? "")
+      }
       dismissDisabled={busy}
       onClose={onClose}
     >
@@ -69,11 +69,12 @@ export function CliEditor({
             ))}
           </select>
         </label>
-        <label>
-          실행 파일 경로
+        <div className="path-field">
+          <label htmlFor={pathId}>실행 파일 경로</label>
           <div className="row">
             <input
               required
+              id={pathId}
               value={path}
               disabled={busy}
               onChange={(event) => setPath(event.target.value)}
@@ -83,7 +84,7 @@ export function CliEditor({
               파일 선택
             </button>
           </div>
-        </label>
+        </div>
         <p className="hint">
           선택한 CLI의 실행 파일과 버전을 확인한 후 저장합니다. 같은 이름이 이미
           있으면 경로를 갱신합니다.

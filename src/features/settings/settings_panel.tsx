@@ -1,3 +1,4 @@
+import { tasks } from "../../services/tasks";
 import { DirectoryField } from "../../components/directory_field";
 import { CliCatalog } from "../ai_clis/cli_catalog";
 import { useState } from "react";
@@ -16,16 +17,27 @@ export function SettingsPanel() {
   )
     ? settings.default_cli
     : null;
-  // 상태: 입력값 갱신.
-  const update = <K extends keyof Settings>(key: K, value: Settings[K]) =>
+  const [saved, setSaved] = useState(false);
+  const update = <K extends keyof Settings>(key: K, value: Settings[K]) => {
+    setSaved(false);
     setSettings((current) => ({ ...current, [key]: value }));
+  };
   return (
     <section className="settings">
-      <section className="settings-section">
+      <form
+        className="settings-section"
+        onSubmit={async (event) => {
+          event.preventDefault();
+          setSaved(false);
+          setSaved(
+            await tasks.saveSettings({ ...settings, default_cli: defaultCli }),
+          );
+        }}
+      >
         <div className="section-heading">
           <h2>기본 설정</h2>
         </div>
-        <div className="grid">
+        <fieldset disabled={busy}>
           <label>
             기본 AI CLI
             <CliSelect
@@ -35,54 +47,49 @@ export function SettingsPanel() {
               emptyLabel="선택 안 함"
             />
           </label>
-          <p className="hint">
-            모든 작업은 앱 내 터미널에서 실행되며 출력이 자동 저장됩니다.
-          </p>
-        </div>
-        <DirectoryField
-          label="기본 작업 폴더"
-          value={settings.default_directory}
-          onChange={(path) => update("default_directory", path)}
-        />
-        <div className="grid">
-          <label>
-            테마
-            <select
-              value={settings.theme}
-              onChange={(event) =>
-                update("theme", event.target.value as Settings["theme"])
-              }
-            >
-              <option value="system">시스템</option>
-              <option value="light">라이트</option>
-              <option value="dark">다크</option>
-            </select>
-          </label>
-          <label>
-            이력 보존 기간 (일)
-            <input
-              type="number"
-              min="1"
-              max="3650"
-              value={settings.retention_days}
-              onChange={(event) =>
-                update("retention_days", Number(event.target.value))
-              }
-            />
-          </label>
-        </div>
-        <button
-          className="primary"
-          disabled={busy}
-          onClick={() =>
-            void store.perform("save_settings", {
-              settings: { ...settings, default_cli: defaultCli },
-            })
-          }
-        >
+          <DirectoryField
+            label="기본 작업 폴더"
+            value={settings.default_directory}
+            onChange={(path) => update("default_directory", path)}
+          />
+          <div className="grid">
+            <label>
+              테마
+              <select
+                value={settings.theme}
+                onChange={(event) =>
+                  update("theme", event.target.value as Settings["theme"])
+                }
+              >
+                <option value="system">시스템</option>
+                <option value="light">라이트</option>
+                <option value="dark">다크</option>
+              </select>
+            </label>
+            <label>
+              실행 이력 보관 기간(일)
+              <input
+                type="number"
+                required
+                min="1"
+                max="3650"
+                value={settings.retention_days || ""}
+                onChange={(event) =>
+                  update("retention_days", Number(event.target.value))
+                }
+              />
+            </label>
+          </div>
+        </fieldset>
+        <button className="primary" disabled={busy} type="submit">
           설정 저장
         </button>
-      </section>
+        {saved && (
+          <span role="status" className="save-feedback">
+            설정을 저장했습니다.
+          </span>
+        )}
+      </form>
       <CliCatalog
         clis={clis}
         busy={busy}

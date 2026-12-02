@@ -1,3 +1,4 @@
+import { tasks } from "../../services/tasks";
 import { ConfirmButton } from "../../components/confirm_button";
 import { memo } from "react";
 import { useAppStore } from "../../stores/app_store";
@@ -28,7 +29,9 @@ export const ScheduleCard = memo(function ScheduleCard({
       </div>
       <div className="card-bottom">
         <div>
-          <time>{formatTime(schedule.scheduled_at)}</time>
+          <time dateTime={schedule.scheduled_at}>
+            {formatTime(schedule.scheduled_at)}
+          </time>
           <Countdown value={schedule.scheduled_at} />
         </div>
         <ScheduleActions schedule={schedule} onEdit={onEdit} />
@@ -39,7 +42,12 @@ export const ScheduleCard = memo(function ScheduleCard({
 // UI: 남은 시간.
 function Countdown({ value }: { value: string }) {
   const now = useNow();
-  return <small>{remaining(value, now)}</small>;
+  return (
+    <small>
+      {remaining(value, now)}
+      {Date.parse(value) > now && " 남음"}
+    </small>
+  );
 }
 // UI: 예약 수정·실행·취소.
 function ScheduleActions({ schedule, onEdit }: CardProps) {
@@ -49,9 +57,15 @@ function ScheduleActions({ schedule, onEdit }: CardProps) {
       <button disabled={busy} onClick={() => onEdit(schedule)}>
         수정
       </button>
-      <button disabled={busy} onClick={() => void runNow(schedule.id)}>
-        지금 실행
-      </button>
+      <ConfirmButton
+        label="지금 실행"
+        dialogTitle="예약을 지금 실행할까요?"
+        name={schedule.name}
+        description="예약 시각을 기다리지 않고 지금 실행합니다."
+        disabled={busy}
+        destructive={false}
+        onConfirm={() => tasks.changeSchedule(schedule.id, "run")}
+      />
       <ConfirmButton
         label="취소"
         dialogTitle="예약을 취소할까요?"
@@ -60,23 +74,8 @@ function ScheduleActions({ schedule, onEdit }: CardProps) {
         name={schedule.name}
         description="예약을 취소하면 정해진 시각에 프롬프트가 실행되지 않습니다."
         disabled={busy}
-        onConfirm={() =>
-          useAppStore
-            .getState()
-            .perform("schedule_action", { id: schedule.id, action: "cancel" })
-        }
+        onConfirm={() => tasks.changeSchedule(schedule.id, "cancel")}
       />
     </div>
   );
-}
-// IPC: 확인 후 즉시 실행.
-async function runNow(id: string) {
-  if (
-    window.confirm(
-      "앱 내 터미널에서 이 작업을 지금 실행할까요? 결과 미확인 작업은 기존 CLI가 중단되었는지 확인하세요.",
-    )
-  )
-    await useAppStore
-      .getState()
-      .perform("schedule_action", { id, action: "run" });
 }

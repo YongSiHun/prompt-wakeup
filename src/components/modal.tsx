@@ -68,6 +68,7 @@ export function Modal({
             requestDismiss();
         }}
       >
+        <h2 className="dialog-title">{title}</h2>
         {error && (
           <p className="error" aria-live="polite">
             {error}
@@ -83,7 +84,7 @@ export function Modal({
           confirmDismiss={false}
           onClose={() => setConfirming(false)}
         >
-          <p>저장하지 않은 내용은 사라집니다. 이 창을 닫을까요?</p>
+          <p>닫으면 작성 중인 내용이 사라집니다.</p>
           <footer>
             <ModalCancelButton autoFocus>계속 작성</ModalCancelButton>
             <button

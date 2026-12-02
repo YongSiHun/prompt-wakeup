@@ -1,3 +1,4 @@
+import { tasks } from "../../services/tasks";
 import { useState, type FormEvent } from "react";
 import { Modal, ModalCancelButton } from "../../components/modal";
 import { DirectoryField } from "../../components/directory_field";
@@ -23,7 +24,7 @@ export function ScheduleForm({
   const { picking, chooseCli } = useCliPicker();
   const busy = useAppStore((state) => state.busy) || picking;
   const [addingCli, setAddingCli] = useState(false);
-  const [draft, setDraft] = useState(() => {
+  const [initial] = useState(() => {
     const initial = initialDraft(schedule, settings);
     if (
       !schedule &&
@@ -32,7 +33,10 @@ export function ScheduleForm({
       initial.cli = "";
     return initial;
   });
-  // 상태: 입력값 갱신.
+  const [draft, setDraft] = useState(initial);
+  const dirty = (Object.keys(initial) as (keyof ScheduleDraft)[]).some(
+    (key) => initial[key] !== draft[key],
+  );
   const update = <K extends keyof ScheduleDraft>(
     key: K,
     value: ScheduleDraft[K],
@@ -42,10 +46,10 @@ export function ScheduleForm({
     event.preventDefault();
     const store = useAppStore.getState();
     try {
-      const saved = await store.perform("save_schedule", {
-        id: schedule?.id ?? null,
-        input: buildInput(draft, clis),
-      });
+      const saved = await tasks.saveSchedule(
+        schedule?.id ?? null,
+        buildInput(draft, clis),
+      );
       if (saved) onClose();
     } catch (error) {
       store.setError(String(error));
@@ -54,78 +58,81 @@ export function ScheduleForm({
   return (
     <Modal
       title={schedule ? "예약 수정" : "새 프롬프트 예약"}
+      confirmDismiss={dirty}
       dismissDisabled={busy}
       onClose={onClose}
     >
       <form onSubmit={submit}>
-        <label>
-          작업 이름
-          <input
-            required
-            maxLength={100}
-            value={draft.name}
-            onChange={(event) => update("name", event.target.value)}
-            autoFocus
-          />
-        </label>
-        <label>
-          AI CLI
-          <CliSelect
-            required
-            disabled={busy}
-            clis={clis}
-            value={draft.cli}
-            path={draft.cliPath}
-            onChange={(cli) =>
-              setDraft((current) => ({ ...current, cli, cliPath: "" }))
-            }
-          />
-        </label>
-        <div className="executable-path">
-          <button
-            type="button"
-            disabled={busy}
-            onClick={async () => {
-              if (!draft.cli) {
-                setAddingCli(true);
-                return;
+        <fieldset disabled={busy}>
+          <label>
+            작업 이름
+            <input
+              required
+              maxLength={100}
+              value={draft.name}
+              onChange={(event) => update("name", event.target.value)}
+              autoFocus
+            />
+          </label>
+          <label>
+            AI CLI
+            <CliSelect
+              required
+              disabled={busy}
+              clis={clis}
+              value={draft.cli}
+              path={draft.cliPath}
+              onChange={(cli) =>
+                setDraft((current) => ({ ...current, cli, cliPath: "" }))
               }
-              const cli = await chooseCli(draft.cli);
-              if (cli) update("cliPath", cli.executable_path);
-            }}
-          >
-            AI CLI 실행 파일 선택
-          </button>
-        </div>
-        <DirectoryField
-          label="작업 디렉터리"
-          required
-          value={draft.directory}
-          onChange={(path) => update("directory", path)}
-        />
-        <label>
-          프롬프트
-          <textarea
+            />
+          </label>
+          <div className="executable-path">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={async () => {
+                if (!draft.cli) {
+                  setAddingCli(true);
+                  return;
+                }
+                const cli = await chooseCli(draft.cli);
+                if (cli) update("cliPath", cli.executable_path);
+              }}
+            >
+              AI CLI 실행 파일 선택
+            </button>
+          </div>
+          <DirectoryField
+            label="작업 폴더"
             required
-            rows={7}
-            onInvalid={(event) =>
-              event.currentTarget.setCustomValidity("프롬프트를 작성하세요")
-            }
-            onInput={(event) => event.currentTarget.setCustomValidity("")}
-            value={draft.prompt}
-            onChange={(event) => update("prompt", event.target.value)}
-            placeholder="예약 시간에 CLI가 처리할 작업을 입력하세요."
+            value={draft.directory}
+            onChange={(path) => update("directory", path)}
           />
-        </label>
-        <ScheduleTimeField
-          value={draft.time}
-          onChange={(time) => update("time", time)}
-        />
+          <label>
+            프롬프트
+            <textarea
+              required
+              rows={7}
+              onInvalid={(event) =>
+                event.currentTarget.setCustomValidity("프롬프트를 작성하세요")
+              }
+              onInput={(event) => event.currentTarget.setCustomValidity("")}
+              value={draft.prompt}
+              onChange={(event) => update("prompt", event.target.value)}
+              placeholder="예약 시간에 CLI가 처리할 작업을 입력하세요."
+            />
+          </label>
+          <ScheduleTimeField
+            value={draft.time}
+            onChange={(time) => update("time", time)}
+          />
 
-        <p className="hint">
-          프롬프트는 이 PC의 사용자 데이터 폴더에 저장됩니다. 절전 중 지난
-          작업은 자동 실행하지 않습니다.
-        </p>
+          <p className="hint">
+            프롬프트는 이 기기에 저장됩니다. 절전 중 예약 시각이 지나면 해당
+            작업은 건너뜁니다.
+          </p>
+        </fieldset>
         <footer>
           <ModalCancelButton disabled={busy}>취소</ModalCancelButton>
           <button className="primary" disabled={busy}>

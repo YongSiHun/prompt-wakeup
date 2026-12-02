@@ -18,7 +18,7 @@ it("탐지 결과가 없어도 이름과 경로로 CLI를 등록한다", async (
   });
   vi.mocked(invoke).mockResolvedValue(cli);
   render(<CliCatalog clis={[]} busy={false} onDetect={() => {}} />);
-  fireEvent.click(screen.getByRole("button", { name: "+ 추가" }));
+  fireEvent.click(screen.getByRole("button", { name: "CLI 추가" }));
   fireEvent.change(screen.getByLabelText("CLI 이름"), {
     target: { value: cli.kind },
   });
@@ -36,7 +36,7 @@ it("탐지 결과가 없어도 이름과 경로로 CLI를 등록한다", async (
 it("재탐색 버튼이 탐색을 요청한다", () => {
   const detect = vi.fn();
   render(<CliCatalog clis={[]} busy={false} onDetect={detect} />);
-  fireEvent.click(screen.getByRole("button", { name: "CLI 재탐색" }));
+  fireEvent.click(screen.getByRole("button", { name: "다시 찾기" }));
   expect(detect).toHaveBeenCalledOnce();
 });
 
@@ -69,6 +69,6 @@ it("설치된 CLI가 없으면 기본 CLI 목록 대신 빈 상태를 표시한�
       onDetect={() => {}}
     />,
   );
-  expect(screen.getByText(/탐지된 CLI가 없습니다/)).toBeTruthy();
+  expect(screen.getByText(/사용 가능한 CLI가 없습니다/)).toBeTruthy();
   expect(screen.queryByRole("heading", { name: "codex" })).toBeNull();
 });

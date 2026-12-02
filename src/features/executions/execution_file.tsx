@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { desktop } from "../../data/desktop";
 import type { ExecutionRecord } from "../../types";
 
 // UI: 출력 파일 위치·열기.
@@ -8,7 +8,7 @@ export function ExecutionFile({ record }: { record: ExecutionRecord }) {
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     let disposed = false;
-    invoke<string>("execution_output_path", { id: record.id }).then(
+    desktop.outputPath(record.id).then(
       (value) => {
         if (!disposed) setPath(value);
       },
@@ -23,7 +23,7 @@ export function ExecutionFile({ record }: { record: ExecutionRecord }) {
   // IPC: 출력 파일·폴더 열기.
   async function open(folder: boolean) {
     try {
-      await invoke("open_execution_output", { id: record.id, folder });
+      await desktop.openOutput(record.id, folder);
       setError(null);
     } catch (cause) {
       setError(String(cause));
@@ -34,7 +34,10 @@ export function ExecutionFile({ record }: { record: ExecutionRecord }) {
       <div>
         <small>저장 위치 · UTF-8 텍스트 (.output)</small>
         <code aria-label={record.name + " 출력 파일 경로"}>
-          {path || "저장 위치를 불러오는 중…"}
+          {path ||
+            (error
+              ? "저장 위치를 확인할 수 없습니다."
+              : "저장 위치를 불러오는 중…")}
         </code>
       </div>
       <div className="actions">

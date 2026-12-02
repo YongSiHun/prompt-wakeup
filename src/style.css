@@ -44,9 +44,11 @@ button {
   font-weight: 500;
   min-height: 42px;
   border-radius: 8px;
-  transition: 0.15s;
+  transition:
+    background-color 0.15s,
+    border-color 0.15s;
 }
-button:hover {
+button:not(:disabled):hover {
   border-color: #817ee4;
   background: var(--soft);
 }
@@ -56,7 +58,7 @@ button:disabled {
 }
 button.primary {
   background: var(--accent);
-  color: white;
+  color: var(--on-accent, white);
   border-color: var(--accent);
 }
 button.danger {
@@ -116,34 +118,6 @@ h3 {
   margin: 0;
   font-size: var(--text-md);
   font-weight: 600;
-}
-.stats {
-  display: grid;
-  grid-template-columns: 2fr 1fr;
-  gap: 16px;
-  margin-bottom: var(--space);
-}
-.stats section {
-  padding: 22px;
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-}
-.stats small {
-  display: block;
-  color: var(--muted);
-  font-size: var(--text-sm);
-  margin-bottom: 12px;
-}
-.stats strong {
-  font-size: var(--text-lg);
-  letter-spacing: -0.4px;
-}
-.stats em {
-  font-style: normal;
-  font-size: var(--text-sm);
-  color: var(--muted);
-  margin-left: 7px;
 }
 .section-heading {
   display: flex;
@@ -401,7 +375,9 @@ html[data-theme="dark"] {
   --muted: #9ba6ba;
   --border: #333c4e;
   --soft: #2c2d4c;
-  --accent: #9690ff;
+  --accent: #aaa5ff;
+  --on-accent: #19152e;
+  --danger: #ff9e96;
   background: #131925;
   color: var(--ink);
   color-scheme: dark;
@@ -413,7 +389,9 @@ html[data-theme="dark"] {
     --muted: #9ba6ba;
     --border: #333c4e;
     --soft: #2c2d4c;
-    --accent: #9690ff;
+    --accent: #aaa5ff;
+    --on-accent: #19152e;
+    --danger: #ff9e96;
     background: #131925;
     color: var(--ink);
     color-scheme: dark;
@@ -427,9 +405,6 @@ html[data-theme="dark"] {
   main {
     padding: 20px;
   }
-  .stats {
-    grid-template-columns: 1fr 1fr;
-  }
   .card-bottom {
     align-items: flex-start;
     flex-direction: column;
@@ -442,18 +417,11 @@ html[data-theme="dark"] {
   main {
     padding: 16px;
   }
-  .grid,
-  .stats {
+  .grid {
     grid-template-columns: 1fr;
   }
   footer {
     flex-wrap: wrap;
-  }
-  .stats {
-    gap: 10px;
-  }
-  .stats section {
-    padding: 16px;
   }
 }
 
@@ -505,7 +473,8 @@ html[data-theme="dark"] {
 .terminal-output {
   margin: 0;
   padding: 12px;
-  height: 300px;
+  min-height: 4rem;
+  max-height: 300px;
   overflow: auto;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -536,7 +505,7 @@ html[data-theme="dark"] {
 }
 .execution-file > div:first-child {
   flex: 1;
-  min-width: 200px;
+  min-width: min(200px, 100%);
 }
 .execution-file code {
   display: block;
@@ -551,10 +520,6 @@ html[data-theme="dark"] {
   margin: 0;
 }
 
-.nav-count {
-  margin-left: 8px;
-  font-variant-numeric: tabular-nums;
-}
 .section-heading h2 small {
   display: inline;
 }
@@ -602,4 +567,84 @@ html[data-theme="dark"] {
 pre,
 code {
   font-family: var(--font-mono);
+}
+
+.dialog-title {
+  margin-bottom: 18px;
+}
+.next-time {
+  color: var(--muted);
+  margin: 0 0 2px;
+}
+.next-time time {
+  color: var(--ink);
+  margin-left: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.save-feedback {
+  color: var(--muted);
+  margin-inline-start: 12px;
+}
+.execution-list > .empty {
+  margin-top: 16px;
+}
+.grid > *,
+.settings-section,
+.row {
+  min-width: 0;
+}
+.modal p,
+.execution-terminal {
+  overflow-wrap: anywhere;
+}
+button.primary:not(:disabled):hover {
+  background: color-mix(in srgb, var(--accent) 88%, black);
+}
+@media (max-width: 700px) {
+  .shell {
+    flex-direction: column;
+  }
+  aside {
+    width: 100%;
+    height: auto;
+    z-index: 2;
+    padding: 6px 12px;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+  nav {
+    flex-direction: row;
+    gap: 4px;
+  }
+  nav button {
+    flex: 1;
+    text-align: center;
+    padding: 8px;
+  }
+  .modal {
+    width: calc(100vw - 24px);
+    padding: 16px;
+  }
+  .terminal-heading {
+    flex-wrap: wrap;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  button {
+    transition: none;
+  }
+}
+
+fieldset {
+  min-width: 0;
+}
+
+.path-field {
+  margin-bottom: 17px;
+}
+.path-field > label {
+  margin-bottom: 0;
+}
+.empty {
+  overflow-wrap: anywhere;
 }

@@ -3,11 +3,12 @@ import type { ExecutionRecord } from "../../types";
 
 // UI: 실행 당시 프롬프트.
 export function ExecutionPrompt({ record }: { record: ExecutionRecord }) {
-  const savedPrompt = useAppStore(
-    (state) =>
-      state.data?.schedules.find(
-        (schedule) => schedule.id === record.schedule_id,
-      )?.prompt,
+  const savedPrompt = useAppStore((state) =>
+    typeof record.prompt !== "string"
+      ? state.data?.schedules.find(
+          (schedule) => schedule.id === record.schedule_id,
+        )?.prompt
+      : undefined,
   );
   const recordedPrompt = record.prompt ?? null;
   const prompt = recordedPrompt ?? savedPrompt;

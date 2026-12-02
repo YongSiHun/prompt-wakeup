@@ -1,7 +1,8 @@
 import { ConfirmButton } from "../../components/confirm_button";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { StatusBadge } from "../../components/status_badge";
 import { useAppStore } from "../../stores/app_store";
+import { tasks } from "../../services/tasks";
 import { formatTime } from "../../lib/time";
 import type { ExecutionRecord } from "../../types";
 import { useExecutionOutput } from "./use_execution_output";
@@ -9,16 +10,15 @@ import { ExecutionFile } from "./execution_file";
 import { ExecutionPrompt } from "./execution_prompt";
 
 // UI: 작업 출력·상태.
-export function ExecutionTerminal({ record }: { record: ExecutionRecord }) {
-  const { output, error } = useExecutionOutput(record);
-  const viewport = useRef<HTMLPreElement>(null);
-  const follow = useRef(true);
+export function ExecutionTerminal({
+  record,
+  initiallyExpanded,
+}: {
+  record: ExecutionRecord;
+  initiallyExpanded: boolean;
+}) {
+  const [expanded, setExpanded] = useState(initiallyExpanded);
   const busy = useAppStore((state) => state.busy);
-  const perform = useAppStore((state) => state.perform);
-  useEffect(() => {
-    if (follow.current && viewport.current)
-      viewport.current.scrollTop = viewport.current.scrollHeight;
-  }, [output]);
   return (
     <article
       className="execution-terminal"
@@ -35,6 +35,12 @@ export function ExecutionTerminal({ record }: { record: ExecutionRecord }) {
           </small>
         </div>
         <div className="actions">
+          <button
+            aria-expanded={expanded}
+            onClick={() => setExpanded((value) => !value)}
+          >
+            {expanded ? "출력 접기" : "출력 보기"}
+          </button>
           <ConfirmButton
             label="삭제"
             dialogTitle="삭제하시겠습니까?"
@@ -47,10 +53,27 @@ export function ExecutionTerminal({ record }: { record: ExecutionRecord }) {
                 ? "실행이 끝난 후 삭제할 수 있습니다."
                 : undefined
             }
-            onConfirm={() => perform("delete_execution", { id: record.id })}
+            onConfirm={() => tasks.deleteExecution(record.id)}
           />
         </div>
       </header>
+      {expanded && <ExecutionDetails record={record} />}
+      {record.ended_at && <footer>종료 {formatTime(record.ended_at)}</footer>}
+      {record.error && <p className="error">{record.error}</p>}
+    </article>
+  );
+}
+
+function ExecutionDetails({ record }: { record: ExecutionRecord }) {
+  const { output, error } = useExecutionOutput(record);
+  const viewport = useRef<HTMLPreElement>(null);
+  const follow = useRef(true);
+  useEffect(() => {
+    if (follow.current && viewport.current)
+      viewport.current.scrollTop = viewport.current.scrollHeight;
+  }, [output]);
+  return (
+    <>
       <ExecutionPrompt record={record} />
       <pre
         ref={viewport}
@@ -65,7 +88,7 @@ export function ExecutionTerminal({ record }: { record: ExecutionRecord }) {
       >
         {output ||
           (record.ended_at
-            ? "저장된 출력이 없습니다. 이전 버전에서 실행한 작업은 출력을 제공하지 않습니다."
+            ? "저장된 출력이 없습니다."
             : "출력을 기다리는 중입니다…")}
       </pre>
       {error && (
@@ -74,17 +97,6 @@ export function ExecutionTerminal({ record }: { record: ExecutionRecord }) {
         </p>
       )}
       <ExecutionFile record={record} />
-      <footer>
-        {record.ended_at ? formatTime(record.ended_at) : "실행 중"} · 상태:{" "}
-        {executionState(record)}
-        {record.error && <p>{record.error}</p>}
-      </footer>
-    </article>
+    </>
   );
-}
-
-// 상태: 성공·실패·실행중.
-function executionState(record: ExecutionRecord): string {
-  if (!record.ended_at) return "실행중";
-  return record.status === "completed" ? "성공" : "실패";
 }

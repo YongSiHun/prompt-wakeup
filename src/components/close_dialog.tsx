@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { desktop } from "../data/desktop";
 import { Modal, ModalCancelButton } from "./modal";
 import { useAppStore } from "../stores/app_store";
 
@@ -10,7 +10,7 @@ export function CloseDialog({ onClose }: { onClose: () => void }) {
   async function close(action: "tray" | "quit") {
     setBusy(true);
     try {
-      await invoke("close_app", { action });
+      await desktop.close(action);
       onClose();
     } catch (error) {
       useAppStore.getState().setError(String(error));
@@ -26,8 +26,8 @@ export function CloseDialog({ onClose }: { onClose: () => void }) {
       onClose={onClose}
     >
       <p className="hint">
-        트레이에 두면 예약 작업이 계속 실행됩니다. 완전히 종료하면 앱을 다시 열
-        때까지 예약 작업이 실행되지 않습니다.
+        트레이로 보내면 예약한 시각에 작업을 실행합니다. 앱을 완전히 종료하면
+        예약 실행도 멈춥니다.
       </p>
       <footer>
         <ModalCancelButton disabled={busy}>취소</ModalCancelButton>

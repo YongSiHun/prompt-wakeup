@@ -1,17 +1,15 @@
 import { create } from "zustand";
-import { invoke } from "@tauri-apps/api/core";
+import { desktop, type Mutation } from "../data/desktop";
 import type { Snapshot, CliInfo } from "../types";
 interface Store {
   data: Snapshot | null;
+  loadError: string | null;
   clis: CliInfo[];
   error: string | null;
   busy: boolean;
   refresh: () => Promise<void>;
   detect: () => Promise<void>;
-  perform: (
-    command: string,
-    args?: Record<string, unknown>,
-  ) => Promise<boolean>;
+  perform: typeof perform;
   setError: (error: string | null) => void;
   addCli: (cli: CliInfo) => void;
 }
@@ -21,29 +19,37 @@ let detectionRequest: Promise<void> | null = null;
 // 상태: 진행 중 작업 집계.
 async function busy<T>(operation: () => Promise<T>): Promise<T> {
   pendingOperations++;
-  useAppStore.setState({ busy: true });
+  if (pendingOperations === 1) useAppStore.setState({ busy: true });
   try {
     return await operation();
   } finally {
     pendingOperations--;
-    useAppStore.setState({ busy: pendingOperations > 0 });
+    if (pendingOperations === 0) useAppStore.setState({ busy: false });
   }
 }
 // IPC: 최신 조회 반영.
 async function refresh() {
   const request = ++snapshotRequest;
+  if (useAppStore.getState().loadError)
+    useAppStore.setState({ loadError: null });
   try {
-    const data = await invoke<Snapshot>("snapshot");
-    if (request === snapshotRequest) useAppStore.setState({ data });
+    const data = await desktop.snapshot();
+    if (request === snapshotRequest)
+      useAppStore.setState({ data, loadError: null });
   } catch (error) {
-    reportError(error);
+    if (request === snapshotRequest) reportSnapshotError(error);
   }
 }
-// 상태: 오류 표시.
+// 초기 조회에 실패하면 다시 불러오기를 제공하고, 이후에는 기존 화면을 유지한다.
+function reportSnapshotError(error: unknown) {
+  if (useAppStore.getState().data) reportError(error);
+  else useAppStore.setState({ loadError: String(error) });
+}
+
 function reportError(error: unknown) {
   useAppStore.setState({ error: String(error) });
 }
-// Keep manual selections made while a slower automatic scan was in flight.
+// 자동 탐색을 기다리는 동안 직접 등록한 경로를 우선한다.
 function mergeDetected(
   detected: CliInfo[],
   previous: CliInfo[],
@@ -61,7 +67,7 @@ function mergeDetected(
 async function discover() {
   const previous = useAppStore.getState().clis;
   try {
-    const clis = await invoke<CliInfo[]>("detect_clis");
+    const clis = await desktop.detectClis();
     useAppStore.setState((current) => ({
       clis: mergeDetected(clis, previous, current.clis),
     }));
@@ -77,14 +83,11 @@ function detect() {
   return detectionRequest;
 }
 // IPC: 명령 실행·상태 갱신.
-async function perform(
-  command: string,
-  args?: Record<string, unknown>,
-): Promise<boolean> {
+async function perform(...mutation: Mutation): Promise<boolean> {
   return busy(async () => {
     useAppStore.setState({ error: null });
     try {
-      await invoke(command, args);
+      await desktop.mutate(...mutation);
       await useAppStore.getState().refresh();
       return true;
     } catch (error) {
@@ -95,6 +98,7 @@ async function perform(
 }
 export const useAppStore = create<Store>((set) => ({
   data: null,
+  loadError: null,
   clis: [],
   error: null,
   busy: false,

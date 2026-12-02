@@ -32,12 +32,18 @@ export default function App() {
 // UI: 준비된 화면 선택.
 function Screen({ page }: { page: Page }) {
   const ready = useAppStore((state) => state.data !== null);
-  if (!ready)
+  const error = useAppStore((state) => state.loadError);
+  if (!ready && error)
     return (
       <div className="empty">
-        로컬 예약 정보를 불러오는 중입니다. Tauri 데스크톱 앱에서 실행하세요.
+        <h3>예약 정보를 불러오지 못했습니다</h3>
+        <p>{error}</p>
+        <button onClick={() => void useAppStore.getState().refresh()}>
+          다시 불러오기
+        </button>
       </div>
     );
+  if (!ready) return <div className="empty">예약 정보를 불러오는 중…</div>;
   const Content = screens[page];
   return <Content />;
 }

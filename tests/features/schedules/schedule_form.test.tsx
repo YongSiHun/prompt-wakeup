@@ -89,7 +89,9 @@ it("CLI 기본 선택 없이 제목을 미리 채우고 실제 사용 가능한 
   );
   expect(screen.getByRole("option", { name: /codex · C:/ })).toBeTruthy();
   expect(screen.queryByRole("option", { name: /claude/ })).toBeNull();
-  expect(screen.queryByRole("heading")).toBeNull();
+  expect(
+    screen.getByRole("heading", { name: "새 프롬프트 예약" }),
+  ).toBeTruthy();
   expect(screen.queryByRole("button", { name: "닫기" })).toBeNull();
 });
 it("시분초는 숫자 입력으로 저장하고 잘못된 범위를 거부한다", async () => {
@@ -235,4 +237,11 @@ it("예약과 실행 이력에 같은 이름이 있어도 번호를 붙이지 �
   expect((screen.getByLabelText("작업 이름") as HTMLInputElement).value).toBe(
     "새 예약 작업",
   );
+});
+
+it("변경하지 않은 예약은 확인 없이 닫는다", () => {
+  const close = vi.fn();
+  render(<ScheduleForm onClose={close} />);
+  fireEvent.click(screen.getByRole("button", { name: "취소" }));
+  expect(close).toHaveBeenCalledOnce();
 });

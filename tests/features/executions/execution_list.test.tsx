@@ -96,7 +96,7 @@ it("삭제된 예약의 실패 결과도 상태와 오류를 표시한다", asyn
   });
   render(<ExecutionList />);
   await waitFor(() => expect(screen.getByText("권한 거부")).toBeTruthy());
-  expect(screen.getByText(/상태: 실패/)).toBeTruthy();
+  expect(screen.getByText("실패")).toBeTruthy();
   expect(screen.queryByText(/종료 코드/)).toBeNull();
 });
 it("기록이 없으면 빈 상태를 표시한다", () => {
@@ -155,14 +155,14 @@ it.each([
   {
     status: "completed" as const,
     ended_at: "2026-01-01T00:01:00Z",
-    expected: "성공",
+    expected: "완료",
   },
   {
     status: "failed" as const,
     ended_at: "2026-01-01T00:01:00Z",
     expected: "실패",
   },
-  { status: "launched" as const, ended_at: null, expected: "실행중" },
+  { status: "launched" as const, ended_at: null, expected: "실행 중" },
 ])(
   "종료 코드를 대신해 상태 $expected 를 표시한다",
   ({ status, ended_at, expected }) => {
@@ -170,7 +170,7 @@ it.each([
       data: makeSnapshot({ executions: [makeExecution({ status, ended_at })] }),
     });
     render(<ExecutionList />);
-    expect(screen.getByText(new RegExp("상태: " + expected))).toBeTruthy();
+    expect(screen.getByText(expected)).toBeTruthy();
     const terminal = screen.getByRole("article", { name: "첫 작업 터미널" });
     const title = within(terminal).getByRole("heading", { name: "첫 작업" });
     expect(title.parentElement?.querySelector(".badge")).toBeTruthy();
@@ -192,5 +192,8 @@ it("오래된 이력의 출력을 한꺼번에 불러오지 않고 더 보기로
   expect(screen.queryByLabelText("작업 0 출력")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "이전 이력 더 보기" }));
   expect(screen.getAllByRole("article")).toHaveLength(21);
+  const oldest = screen.getByRole("article", { name: "작업 0 터미널" });
+  expect(invoke).not.toHaveBeenCalledWith("execution_output", { id: "run-0" });
+  fireEvent.click(within(oldest).getByRole("button", { name: "출력 보기" }));
   expect(screen.getByLabelText("작업 0 출력")).toBeTruthy();
 });

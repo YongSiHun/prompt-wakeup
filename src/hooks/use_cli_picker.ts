@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { open } from "@tauri-apps/plugin-dialog";
+import { desktop } from "../data/desktop";
 import { registerCli } from "../features/ai_clis/cli_service";
 import { useAppStore } from "../stores/app_store";
 import type { CliKind } from "../types";
@@ -12,11 +12,7 @@ export function useCliPicker() {
     setPicking(true);
     store.setError(null);
     try {
-      const path = await open({
-        title: kind + " 실행 파일 선택",
-        multiple: false,
-        directory: false,
-      });
+      const path = await desktop.chooseExecutable(kind + " 실행 파일 선택");
       return typeof path === "string" ? await registerCli(kind, path) : null;
     } catch (error) {
       store.setError(String(error));

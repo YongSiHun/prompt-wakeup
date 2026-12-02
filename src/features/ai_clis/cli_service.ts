@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { desktop } from "../../data/desktop";
 import { useAppStore } from "../../stores/app_store";
 import type { CliInfo, CliKind } from "../../types";
 // 검증: 사용 가능한 CLI 필터.
@@ -12,7 +12,7 @@ export async function registerCli(
   kind: CliKind,
   path: string,
 ): Promise<CliInfo> {
-  const cli = await invoke<CliInfo>("manual_cli", { kind, path: path.trim() });
+  const cli = await desktop.registerCli(kind, path.trim());
   const store = useAppStore.getState();
   store.addCli(cli);
   await store.refresh();

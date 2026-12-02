@@ -7,9 +7,10 @@ use crate::{
 use std::sync::Arc;
 
 #[tauri::command]
-// 조회: 현재 상태 복제.
-pub fn snapshot(manager: ManagerState<'_>) -> Result<Snapshot> {
-    manager.snapshot()
+// 저장 중 잠금 대기와 큰 이력 복사가 UI 스레드를 막지 않도록 한다.
+pub async fn snapshot(manager: ManagerState<'_>) -> Result<Snapshot> {
+    let manager = manager.inner().clone();
+    blocking(move || manager.snapshot()).await
 }
 
 #[tauri::command]

@@ -3,7 +3,7 @@ import { useEffect } from "react";
 import { useAppStore } from "../stores/app_store";
 export const pages = {
   schedules: { label: "예약 작업" },
-  executions: { label: "실행이력" },
+  executions: { label: "실행 이력" },
   settings: { label: "설정" },
 };
 export type Page = keyof typeof pages;
@@ -25,25 +25,18 @@ export function AppShell({
   useEffect(() => {
     document.documentElement.dataset.theme = theme ?? "system";
   }, [theme]);
-  const count = useAppStore(
-    (state) =>
-      state.data?.schedules.reduce(
-        (total, schedule) => total + Number(schedule.status === "pending"),
-        0,
-      ) ?? 0,
-  );
   return (
     <div className="shell">
       <aside>
-        <nav>
+        <nav aria-label="주 메뉴">
           {Object.entries(pages).map(([id, entry]) => (
             <button
               key={id}
+              aria-current={page === id ? "page" : undefined}
               className={page === id ? "selected" : ""}
               onClick={() => navigate(id as Page)}
             >
               {entry.label}
-              {id === "schedules" && <span className="nav-count">{count}</span>}
             </button>
           ))}
         </nav>

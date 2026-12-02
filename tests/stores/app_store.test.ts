@@ -29,8 +29,12 @@ describe("UI 비동기 상태", () => {
       .mockReturnValueOnce(second.promise);
     const { useAppStore } = await import("../../src/stores/app_store");
     useAppStore.setState({ refresh: async () => {} });
-    const one = useAppStore.getState().perform("save_settings");
-    const two = useAppStore.getState().perform("save_schedule");
+    const one = useAppStore
+      .getState()
+      .perform("save_settings", { settings: makeSnapshot().settings });
+    const two = useAppStore
+      .getState()
+      .perform("delete_execution", { id: "test" });
     first.resolve();
     await one;
     expect(useAppStore.getState().busy).toBe(true);
