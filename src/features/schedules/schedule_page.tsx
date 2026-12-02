@@ -12,7 +12,9 @@ export function SchedulePage() {
     () =>
       schedules
         .filter((schedule) => schedule.status === "pending")
-        .sort((a, b) => a.scheduled_at.localeCompare(b.scheduled_at)),
+        .sort(
+          (a, b) => Date.parse(a.scheduled_at) - Date.parse(b.scheduled_at),
+        ),
     [schedules],
   );
   const [editor, setEditor] = useState<Editor>(null);

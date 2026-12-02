@@ -84,3 +84,18 @@ it("다른 기록으로 전환하면 이전 출력을 지우고 늦은 응답을
   });
   expect(result.current.output).toBe("새 작업 결과");
 });
+
+it("종료 시 마지막 읽기가 실패해도 이미 받은 출력을 보존한다", async () => {
+  vi.mocked(invoke)
+    .mockResolvedValueOnce("진행 로그")
+    .mockRejectedValueOnce("읽기 실패");
+  const { result, rerender } = renderHook(useExecutionOutput, {
+    initialProps: makeExecution(),
+  });
+  await waitFor(() => expect(result.current.output).toBe("진행 로그"));
+  rerender(
+    makeExecution({ status: "completed", ended_at: "2026-01-01T00:01:00Z" }),
+  );
+  await waitFor(() => expect(result.current.error).toBe("읽기 실패"));
+  expect(result.current.output).toBe("진행 로그");
+});

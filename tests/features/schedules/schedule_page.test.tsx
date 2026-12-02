@@ -93,3 +93,18 @@ it("취소 저장에 실패하면 확인 모달을 유지한다", async () => {
     screen.getByRole("dialog", { name: "예약을 취소할까요?" }),
   ).toBeTruthy();
 });
+
+it("같은 초에 예약한 작업을 실제 실행 시각순으로 표시한다", () => {
+  const later = makeSchedule({
+    id: "later",
+    name: "나중 작업",
+    scheduled_at: "2037-01-01T00:00:00.500Z",
+  });
+  useAppStore.setState({
+    data: makeSnapshot({ schedules: [later, makeSchedule()] }),
+  });
+  render(<SchedulePage />);
+  expect(
+    within(screen.getAllByRole("article")[0]).getByRole("heading").textContent,
+  ).toBe("예약 테스트");
+});

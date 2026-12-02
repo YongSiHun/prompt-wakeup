@@ -24,16 +24,12 @@ export function ScheduleForm({
   const { picking, chooseCli } = useCliPicker();
   const busy = useAppStore((state) => state.busy) || picking;
   const [addingCli, setAddingCli] = useState(false);
-  const [initial] = useState(() => {
-    const initial = initialDraft(schedule, settings);
-    if (
-      !schedule &&
-      !availableClis(clis).some((cli) => cli.kind === initial.cli)
-    )
-      initial.cli = "";
-    return initial;
-  });
+  const [initial] = useState(() => initialDraft(schedule, settings));
   const [draft, setDraft] = useState(initial);
+  const selectedCli =
+    draft.cliPath || availableClis(clis).some((cli) => cli.kind === draft.cli)
+      ? draft.cli
+      : "";
   const dirty = (Object.keys(initial) as (keyof ScheduleDraft)[]).some(
     (key) => initial[key] !== draft[key],
   );
@@ -48,7 +44,7 @@ export function ScheduleForm({
     try {
       const saved = await tasks.saveSchedule(
         schedule?.id ?? null,
-        buildInput(draft, clis),
+        buildInput({ ...draft, cli: selectedCli }, clis),
       );
       if (saved) onClose();
     } catch (error) {
@@ -80,7 +76,7 @@ export function ScheduleForm({
               required
               disabled={busy}
               clis={clis}
-              value={draft.cli}
+              value={selectedCli}
               path={draft.cliPath}
               onChange={(cli) =>
                 setDraft((current) => ({ ...current, cli, cliPath: "" }))
@@ -92,11 +88,11 @@ export function ScheduleForm({
               type="button"
               disabled={busy}
               onClick={async () => {
-                if (!draft.cli) {
+                if (!selectedCli) {
                   setAddingCli(true);
                   return;
                 }
-                const cli = await chooseCli(draft.cli);
+                const cli = await chooseCli(selectedCli);
                 if (cli) update("cliPath", cli.executable_path);
               }}
             >

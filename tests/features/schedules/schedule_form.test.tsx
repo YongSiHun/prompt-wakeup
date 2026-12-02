@@ -1,4 +1,5 @@
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -244,4 +245,19 @@ it("변경하지 않은 예약은 확인 없이 닫는다", () => {
   render(<ScheduleForm onClose={close} />);
   fireEvent.click(screen.getByRole("button", { name: "취소" }));
   expect(close).toHaveBeenCalledOnce();
+});
+
+it("예약 작성 중 탐색한 기본 CLI를 선택하고 입력을 유지한다", () => {
+  useAppStore.setState({ clis: [] });
+  render(<ScheduleForm onClose={() => {}} />);
+  fireEvent.change(screen.getByLabelText("작업 이름"), {
+    target: { value: "작성 중" },
+  });
+  act(() => useAppStore.setState({ clis: [makeCli()] }));
+  expect((screen.getByLabelText("AI CLI") as HTMLSelectElement).value).toBe(
+    "codex",
+  );
+  expect((screen.getByLabelText("작업 이름") as HTMLInputElement).value).toBe(
+    "작성 중",
+  );
 });

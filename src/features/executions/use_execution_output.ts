@@ -9,6 +9,8 @@ export function useExecutionOutput(record: ExecutionRecord) {
   useEffect(() => {
     setOutput("");
     setError(null);
+  }, [record.id]);
+  useEffect(() => {
     let disposed = false;
     let timer: ReturnType<typeof setTimeout>;
     // 상태: 유효한 출력 반영.
