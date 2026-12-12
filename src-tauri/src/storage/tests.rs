@@ -29,7 +29,7 @@ fn future_schema_is_not_downgraded_from_backup() {
     let error = repository
         .load::<Vec<i32>>("test.json", &mut Vec::new())
         .unwrap_err();
-    assert!(error.contains("지원하지 않는 스키마"));
+    assert!(error.contains("이 버전에서 열 수 없는 파일입니다"));
     assert!(std::fs::read_to_string(repository.root.join("test.json"))
         .unwrap()
         .contains("changed_format"));

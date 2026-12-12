@@ -1,12 +1,12 @@
 # PromptWakeup
 
-AI CLI 예약 실행 앱 · Win/macOS · MIT
+AI에게 맡길 일을 원하는 시간에 실행하는 Windows와 macOS용 앱입니다. [MIT 라이선스](LICENSE)
 
-- Codex / Claude Code / Gemini CLI
-- 예약: 작업 폴더·프롬프트·실행 시각 지정
-- 실행: 내장 터미널·출력 저장·이력 삭제
-- 닫기: 트레이 유지 / 종료
-- CLI 설정: 이름 선택·경로 지정·재탐색
+- Codex, Claude Code, Gemini CLI를 연결하고 작업을 예약하세요.
+- 실행 기록에서 AI에게 보낸 요청과 결과를 확인하세요. 전체 결과는 파일로 열 수 있습니다.
+- **창만 닫기**를 선택하면 예약한 시간에 작업을 실행합니다.
+
+**설정 → AI 도구 연결**에서 설치된 도구를 찾으세요. Codex 앱에 함께 설치된 `codex` 또는 `codex.exe` 파일은 **직접 연결**에서 선택할 수 있습니다.
 
 ![PromptWakeup 소개](docs/captures/01-hook.png)
 ![PromptWakeup 사용 방법](docs/captures/02-how-to.png)

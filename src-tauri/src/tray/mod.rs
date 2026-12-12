@@ -23,7 +23,7 @@ impl TrayManager {
             .unwrap_or_else(|| tauri::image::Image::new_owned(vec![88, 85, 217, 255], 1, 1));
         TrayIconBuilder::with_id("main-tray")
             .icon(icon)
-            .tooltip("PromptWakeup — 예약 감시 중")
+            .tooltip("PromptWakeup · 예약 작업 대기 중")
             .menu(&menu)
             .show_menu_on_left_click(false)
             .on_menu_event(menu_event)
@@ -37,7 +37,7 @@ fn menu(app: &tauri::App) -> tauri::Result<Menu<tauri::Wry>> {
     let entries = [
         ("open", "PromptWakeup 열기"),
         ("schedules", "예약 작업 보기"),
-        ("executions", "실행 이력 보기"),
+        ("executions", "실행 기록 보기"),
         ("quit", "앱 종료"),
     ];
     let items = entries

@@ -13,12 +13,12 @@ impl SecurityValidator {
     pub fn executable(path: &str) -> Result<PathBuf> {
         require(
             !path.contains(['\0', '\n', '\r']),
-            "실행 경로에 제어 문자를 사용할 수 없습니다.",
+            "파일 위치에 사용할 수 없는 문자가 있습니다. 파일을 다시 선택하세요.",
         )?;
         let path = Path::new(path);
         require(
             path.is_absolute() && path.is_file(),
-            "실행 파일을 찾을 수 없습니다. 다시 찾거나 직접 선택하세요.",
+            "실행 파일을 찾을 수 없습니다. 설치한 AI 도구의 파일을 다시 선택하세요.",
         )?;
         executable_permission(path)?;
         Ok(path.to_path_buf())
@@ -30,7 +30,7 @@ impl SecurityValidator {
         crate::ai_cli::validate_identity(input.cli, &input.cli_path)?;
         require(
             !future || input.scheduled_at > Utc::now(),
-            "현재 시각보다 이후로 예약하세요.",
+            "지금보다 늦은 시간으로 예약하세요.",
         )?;
         validate_time(input)
     }
@@ -45,14 +45,17 @@ fn validate_content(input: &ScheduleInput) -> Result<()> {
     let name = input.name.trim();
     require(!name.is_empty(), "작업 이름을 입력하세요.")?;
     require(name.len() <= 300, "작업 이름이 너무 깁니다.")?;
-    require(!input.prompt.trim().is_empty(), "프롬프트를 작성하세요.")?;
+    require(
+        !input.prompt.trim().is_empty(),
+        "AI에게 맡길 일을 적으세요.",
+    )?;
     require(
         !input.prompt.contains('\0'),
-        "프롬프트에 사용할 수 없는 문자가 있습니다.",
+        "요청 내용에 사용할 수 없는 문자가 있습니다.",
     )?;
     require(
         input.prompt.len() <= 1_000_000,
-        "프롬프트 크기를 1MB 이하로 줄여 주세요.",
+        "요청 내용이 너무 깁니다. 내용을 줄여 주세요.",
     )
 }
 // 검증 · 작업 폴더
@@ -71,7 +74,7 @@ fn validate_batch_directory(input: &ScheduleInput) -> Result<()> {
         input.working_directory.starts_with("\\\\") || input.working_directory.starts_with("//");
     require(
         !(is_batch(&input.cli_path) && unc),
-        "Windows 명령 스크립트(.cmd, .bat)로 실행하려면 로컬 작업 폴더를 선택하세요.",
+        "이 AI 도구를 사용하려면 이 컴퓨터에 있는 작업 폴더를 선택하세요.",
     )
 }
 #[cfg(not(windows))]
@@ -98,19 +101,19 @@ fn validate_time(input: &ScheduleInput) -> Result<()> {
     let timezone: chrono_tz::Tz = input
         .timezone
         .parse()
-        .map_err(|_| "시스템 시간대를 확인할 수 없습니다.")?;
+        .map_err(|_| "기기의 시간 설정을 확인하세요.")?;
     let local = NaiveDateTime::parse_from_str(&input.local_time, "%Y-%m-%dT%H:%M:%S")
         .map_err(|_| "날짜와 시간을 초 단위까지 입력하세요.")?;
     match timezone.from_local_datetime(&local) {
         LocalResult::Single(time) => require(
             time.with_timezone(&Utc) == input.scheduled_at,
-            "시스템 시간대가 바뀌었습니다. 날짜와 시간을 다시 선택하세요.",
+            "기기의 시간대가 바뀌었습니다. 날짜와 시간을 다시 선택하세요.",
         ),
         LocalResult::Ambiguous(_, _) => {
-            Err("시계가 뒤로 조정되어 두 번 나타나는 시각입니다. 다른 시각을 선택하세요.".into())
+            Err("시계가 뒤로 바뀌어 이 시간이 두 번 나타납니다. 다른 시간을 선택하세요.".into())
         }
         LocalResult::None => {
-            Err("시계가 앞으로 조정되어 건너뛰는 시각입니다. 다른 시각을 선택하세요.".into())
+            Err("시계가 앞으로 바뀌며 건너뛰는 시간입니다. 다른 시간을 선택하세요.".into())
         }
     }
 }

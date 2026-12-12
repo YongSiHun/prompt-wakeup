@@ -9,12 +9,12 @@ it("전체 경로를 표시하고 선택한 기록의 파일·폴더를 연다",
   vi.mocked(invoke).mockResolvedValue(undefined);
   render(<ExecutionFile id="run-1" name="첫 작업" path={path} />);
   await waitFor(() =>
-    expect(screen.getByLabelText("첫 작업 출력 파일 경로").textContent).toBe(
+    expect(screen.getByLabelText("첫 작업 결과 파일 위치").textContent).toBe(
       path,
     ),
   );
   fireEvent.click(
-    screen.getByRole("button", { name: "첫 작업 출력 파일 열기" }),
+    screen.getByRole("button", { name: "첫 작업 결과 파일 열기" }),
   );
   await waitFor(() =>
     expect(invoke).toHaveBeenCalledWith("open_execution_output", {
@@ -41,13 +41,13 @@ it("파일 열기 실패를 표시한다", async () => {
     expect(
       (
         screen.getByRole("button", {
-          name: "첫 작업 출력 파일 열기",
+          name: "첫 작업 결과 파일 열기",
         }) as HTMLButtonElement
       ).disabled,
     ).toBe(false),
   );
   fireEvent.click(
-    screen.getByRole("button", { name: "첫 작업 출력 파일 열기" }),
+    screen.getByRole("button", { name: "첫 작업 결과 파일 열기" }),
   );
   await waitFor(() => expect(screen.getByText(/파일 없음/)).toBeTruthy());
 });

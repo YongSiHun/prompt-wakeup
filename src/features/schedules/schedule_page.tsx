@@ -72,7 +72,7 @@ function UpcomingSchedules({
   if (schedules.length === 0) {
     return (
       <EmptyState icon="schedules" title="예정된 작업이 없습니다">
-        <p>새 예약에서 프롬프트와 실행 시각을 지정하세요.</p>
+        <p>새 예약에서 AI에게 맡길 일과 실행할 시간을 정하세요.</p>
       </EmptyState>
     );
   }

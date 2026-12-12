@@ -66,7 +66,7 @@ function ScheduleActions({ schedule, onEdit }: CardProps) {
         dialogTitle="예약을 취소할까요?"
         cancelLabel="예약 유지"
         name={schedule.name}
-        description="지정한 시각에 이 작업을 실행하지 않습니다."
+        description="취소한 예약은 목록 아래에서 다시 볼 수 있습니다."
         onConfirm={() => changeSchedule(schedule.id, "cancel")}
       />
       <ConfirmButton
@@ -75,7 +75,7 @@ function ScheduleActions({ schedule, onEdit }: CardProps) {
         dialogTitle="이 작업을 지금 실행할까요?"
         cancelLabel="돌아가기"
         name={schedule.name}
-        description="지금 실행한 작업은 예약 시각에 다시 실행하지 않습니다."
+        description="이 작업을 지금 한 번만 실행합니다."
         destructive={false}
         onConfirm={() => changeSchedule(schedule.id, "run")}
       />

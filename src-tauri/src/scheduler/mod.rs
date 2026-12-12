@@ -248,7 +248,7 @@ fn find_execution<'a>(state: &'a mut Snapshot, id: &str) -> Result<&'a mut Execu
         .executions
         .iter_mut()
         .find(|execution| execution.id == id)
-        .ok_or_else(|| "실행 이력을 찾을 수 없습니다.".into())
+        .ok_or_else(|| "실행 기록을 찾을 수 없습니다.".into())
 }
 // 상태 · 실행 전 저장 실패 보존
 fn record_save_failure(

@@ -20,12 +20,12 @@ it("테마를 변경해도 아직 탐지되지 않은 기본 CLI를 보존한다
     clis: [makeCli()],
   });
   render(<SettingsPanel />);
-  const select = screen.getByLabelText("기본 AI CLI") as HTMLSelectElement;
+  const select = screen.getByLabelText("기본 AI 도구") as HTMLSelectElement;
   expect(select.value).toBe("claude");
   expect(
     screen.getByRole("option", { name: "Claude Code · 저장된 선택" }),
   ).toBeTruthy();
-  fireEvent.change(screen.getByLabelText("테마"), {
+  fireEvent.change(screen.getByLabelText("화면 색상"), {
     target: { value: "dark" },
   });
   fireEvent.click(screen.getByRole("button", { name: "설정 저장" }));
@@ -44,6 +44,6 @@ it("기본값을 비운 설정은 사용 가능한 CLI만 선택할 수 있다",
   });
   render(<SettingsPanel />);
   expect(
-    (screen.getByLabelText("기본 AI CLI") as HTMLSelectElement).options,
+    (screen.getByLabelText("기본 AI 도구") as HTMLSelectElement).options,
   ).toHaveLength(1);
 });

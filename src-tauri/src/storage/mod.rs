@@ -249,7 +249,7 @@ fn read_bounded(path: &Path, max_bytes: u64) -> Result<Option<Vec<u8>>> {
 }
 // 검증 · 미지원 스키마 안내
 fn schema_error() -> String {
-    "지원하지 않는 스키마입니다. 원본을 보존하고 앱을 업데이트하세요.".into()
+    "이 버전에서 열 수 없는 파일입니다. 원본을 보관했습니다. 앱을 업데이트하세요.".into()
 }
 // I/O · 이전 파일 보존
 fn backup(path: &Path) -> Result<()> {
@@ -324,7 +324,7 @@ fn sync_directory(_: &Path) -> Result<()> {
 }
 // 변환 · 파일·프로세스 오류
 pub fn err(error: impl std::fmt::Display) -> String {
-    format!("파일이나 프로세스를 처리하지 못했습니다. {error}")
+    format!("작업을 처리하지 못했습니다. {error}")
 }
 #[cfg(unix)]
 // 보안 · 사용자 전용 접근 제한

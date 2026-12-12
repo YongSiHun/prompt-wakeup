@@ -9,9 +9,9 @@ const labels: Record<BadgeStatus, string> = {
   completed: "완료",
   failed: "실패",
   canceled: "취소됨",
-  missed: "실행 놓침",
+  missed: "예약 놓침",
   unknown: "결과 확인 중",
-  tracking_unavailable: "결과 확인 불가",
+  tracking_unavailable: "결과를 알 수 없음",
 };
 
 // UI · 예약과 실행 상태 표시

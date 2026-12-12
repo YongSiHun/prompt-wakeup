@@ -11,9 +11,9 @@ export const localInput = (date: Date) =>
 export function utcFromLocal(value: string): string {
   const date = new Date(value);
   if (!Number.isFinite(date.getTime()) || localInput(date) !== value)
-    throw new Error("존재하지 않는 시각입니다. 날짜와 시간을 확인하세요.");
+    throw new Error("날짜와 시간을 다시 확인하세요.");
   if (date.getTime() <= Date.now())
-    throw new Error("현재 시각보다 이후로 예약하세요.");
+    throw new Error("지금보다 늦은 시간으로 예약하세요.");
   return date.toISOString();
 }
 
@@ -32,14 +32,14 @@ export function formatTime(value: string): string {
   const timestamp = Date.parse(value);
   return Number.isFinite(timestamp)
     ? dateTimeFormat.format(timestamp)
-    : "시각 정보 없음";
+    : "시간 정보 없음";
 }
 
 // 문구 · 남은 시간의 표시 단위 선택
 export function remaining(value: number, now: number): string {
   const seconds = Math.ceil((value - now) / 1000);
-  if (!Number.isFinite(seconds)) return "시각 정보 없음";
-  if (seconds <= 0) return "예약 시각 지남";
+  if (!Number.isFinite(seconds)) return "시간 정보 없음";
+  if (seconds <= 0) return "예약 시간 지남";
   if (seconds >= 86_400)
     return (
       Math.floor(seconds / 86_400) +

@@ -14,13 +14,13 @@ export function CliCatalog() {
   return (
     <section className="panel" aria-labelledby="cli-heading">
       <header className="panel-heading">
-        <h2 id="cli-heading">AI CLI 연결</h2>
+        <h2 id="cli-heading">AI 도구 연결</h2>
         <button
           type="button"
           disabled={detecting}
           onClick={() => void detect()}
         >
-          {detecting ? "CLI 찾는 중…" : "설치된 CLI 찾기"}
+          {detecting ? "AI 도구 찾는 중…" : "설치된 AI 도구 찾기"}
         </button>
       </header>
       {detectionError && (
@@ -61,7 +61,7 @@ function CliRow({
 }) {
   const path = cli?.executable_path;
   const connection = cli?.available ? "사용 가능" : "연결 안 됨";
-  const label = path ? "경로 변경" : "경로 선택";
+  const label = path ? "연결 변경" : "직접 연결";
   const detail = cli?.available ? cli.version : cli?.validation_error;
 
   return (

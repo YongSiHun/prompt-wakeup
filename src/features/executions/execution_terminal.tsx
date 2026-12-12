@@ -25,7 +25,7 @@ export const ExecutionTerminal = memo(function ExecutionTerminal({
       : record.status;
 
   return (
-    <article className="execution-card" aria-label={record.name + " 실행 이력"}>
+    <article className="execution-card" aria-label={record.name + " 실행 기록"}>
       <header className="execution-heading">
         <div>
           <div className="item-title">
@@ -46,7 +46,7 @@ export const ExecutionTerminal = memo(function ExecutionTerminal({
           aria-controls={contentId}
           onClick={() => setExpanded(!expanded)}
         >
-          {expanded ? "상세 접기" : "상세 보기"}
+          {expanded ? "접기" : "자세히 보기"}
         </button>
       </header>
       <div id={contentId} hidden={!expanded}>
@@ -86,18 +86,17 @@ function ExecutionOutput({ record }: { record: ExecutionRecord }) {
   );
   return (
     <section className="output">
-      <h3>CLI 출력</h3>
+      <h3>실행 결과</h3>
       {truncated && (
         <p className="hint">
-          최근 256 KiB를 표시합니다. 전체 내용은 출력 파일에서 확인할 수
-          있습니다.
+          최근 내용만 표시합니다. 전체 내용은 결과 파일에서 볼 수 있습니다.
         </p>
       )}
       <pre
         ref={viewport}
         className="terminal-output"
         tabIndex={0}
-        aria-label={record.name + " 출력"}
+        aria-label={record.name + " 실행 결과"}
         onScroll={({ currentTarget: view }) => {
           follow.current =
             view.scrollHeight - view.scrollTop - view.clientHeight < 32;
@@ -109,7 +108,7 @@ function ExecutionOutput({ record }: { record: ExecutionRecord }) {
         <div role="alert" className="notice error">
           <span>{error}</span>
           <button type="button" onClick={retry}>
-            출력 다시 불러오기
+            다시 불러오기
           </button>
         </div>
       )}
@@ -124,9 +123,9 @@ function outputPlaceholder(
   failed: boolean,
   finished: boolean,
 ) {
-  if (loading) return "출력을 불러오는 중…";
-  if (failed) return "출력을 확인할 수 없습니다.";
-  return finished ? "저장된 출력이 없습니다." : "출력을 기다리는 중…";
+  if (loading) return "결과를 불러오는 중…";
+  if (failed) return "결과를 확인할 수 없습니다.";
+  return finished ? "저장된 결과가 없습니다." : "결과를 기다리는 중…";
 }
 
 // UI · 종료 시각과 이력 삭제
@@ -135,19 +134,19 @@ function ExecutionFooter({ record }: { record: ExecutionRecord }) {
   return (
     <footer className="execution-footer">
       <div className="hint">
-        종료{" "}
+        종료 시간{" "}
         <time dateTime={record.ended_at}>{formatTime(record.ended_at)}</time>
-        {record.exit_code !== null && (
-          <span> · 종료 코드 {record.exit_code}</span>
+        {record.exit_code !== null && record.exit_code !== 0 && (
+          <span> · 오류 번호 {record.exit_code}</span>
         )}
       </div>
       <ConfirmButton
         label="삭제"
-        dialogTitle="실행 이력을 삭제할까요?"
-        confirmLabel="이력 삭제"
-        ariaLabel={record.name + " 실행 이력 삭제"}
+        dialogTitle="실행 기록을 삭제할까요?"
+        confirmLabel="기록 삭제"
+        ariaLabel={record.name + " 실행 기록 삭제"}
         name={record.name}
-        description="실행 목록에서 이력을 지우고 저장된 출력 파일을 삭제합니다."
+        description="실행 기록과 저장된 결과 파일을 함께 삭제합니다."
         onConfirm={() => useAppStore.getState().deleteExecution(record.id)}
       />
     </footer>

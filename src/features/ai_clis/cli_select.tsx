@@ -8,7 +8,7 @@ export function CliSelect({
   allowSaved = false,
   onChange,
   required,
-  emptyLabel = "AI CLI 선택",
+  emptyLabel = "AI 도구 선택",
 }: {
   clis: CliInfo[];
   value: CliKind | "";

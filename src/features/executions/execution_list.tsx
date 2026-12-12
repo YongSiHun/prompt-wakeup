@@ -14,11 +14,11 @@ export function ExecutionList() {
   return (
     <section className="page">
       <header className="page-heading">
-        <h1 tabIndex={-1}>실행 이력</h1>
+        <h1 tabIndex={-1}>실행 기록</h1>
       </header>
       {records.length === 0 && (
-        <EmptyState icon="executions" title="실행 이력이 없습니다">
-          <p>작업을 실행하면 상태와 출력이 여기에 표시됩니다.</p>
+        <EmptyState icon="executions" title="실행 기록이 없습니다">
+          <p>작업을 실행하면 여기에 진행 상태와 결과가 표시됩니다.</p>
         </EmptyState>
       )}
       {records.length > 0 && <ExecutionRows records={records} />}
@@ -29,7 +29,7 @@ export function ExecutionList() {
           disabled={loadingOlder}
           onClick={() => void loadOlder()}
         >
-          {loadingOlder ? "이력을 불러오는 중…" : "이전 이력 더 보기"}
+          {loadingOlder ? "기록을 불러오는 중…" : "이전 기록 더 보기"}
         </button>
       )}
     </section>

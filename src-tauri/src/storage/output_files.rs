@@ -80,7 +80,7 @@ fn preview_text(bytes: &[u8], truncated: bool) -> String {
 pub fn open(path: &Path, folder: bool) -> Result<()> {
     crate::security::require(
         output_metadata(path)?.is_some(),
-        "저장된 출력 파일을 찾을 수 없습니다.",
+        "저장된 결과 파일을 찾을 수 없습니다.",
     )?;
     let target = if folder {
         path.parent().ok_or("저장 폴더를 찾을 수 없습니다.")?

@@ -25,11 +25,16 @@ pub(super) fn execute(input: &ScheduleInput, output: &fs::File) -> Result<Option
         command.creation_flags(0x08000000);
     }
     let mut child = command.spawn().map_err(err)?;
-    let mut stdin = child.stdin.take().ok_or("CLI stdin 없음")?;
+    let mut stdin = child
+        .stdin
+        .take()
+        .ok_or("AI 도구에 요청 내용을 보내지 못했습니다.")?;
     std::thread::scope(|scope| {
         let writer = scope.spawn(move || stdin.write_all(input.prompt.as_bytes()));
         let status = child.wait().map_err(err)?;
-        let delivered = writer.join().map_err(|_| "프롬프트 전달 스레드 오류")?;
+        let delivered = writer
+            .join()
+            .map_err(|_| "AI 도구에 요청 내용을 보내지 못했습니다.")?;
         validate_delivery(status, delivered)?;
         Ok(status.code())
     })

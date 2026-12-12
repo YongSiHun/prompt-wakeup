@@ -26,7 +26,7 @@ describe("예약 시각", () => {
         Date.parse("2030-01-01T00:00:00Z"),
         Date.parse("2030-01-01T00:00:01Z"),
       ),
-    ).toBe("예약 시각 지남"));
+    ).toBe("예약 시간 지남"));
   it("남은 초를 표시한다", () =>
     expect(
       remaining(

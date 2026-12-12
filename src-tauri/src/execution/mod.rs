@@ -23,7 +23,10 @@ impl ExecutionService {
             return Ok(None);
         };
         let result: RunResult = serde_json::from_slice(&bytes).map_err(err)?;
-        require(result.execution_id == id, "실행 결과 ID 불일치")?;
+        require(
+            result.execution_id == id,
+            "이 작업의 실행 결과를 확인할 수 없습니다.",
+        )?;
         Ok(Some(result))
     }
 }
@@ -51,7 +54,7 @@ fn capture_job(repository: &StorageRepository, id: &str, input: &ScheduleInput) 
     });
     match output {
         Ok(file) => capture_output(&file, id, input),
-        Err(error) => execution_result(id, Err(format!("출력 파일을 만들 수 없습니다. {error}"))),
+        Err(error) => execution_result(id, Err(format!("결과 파일을 만들 수 없습니다. {error}"))),
     }
 }
 
@@ -62,7 +65,7 @@ fn capture_output(output: &std::fs::File, id: &str, input: &ScheduleInput) -> Ru
     if let Err(error) =
         writeln!(&*output, "\nPromptWakeup · {status}").and_then(|_| output.sync_all())
     {
-        result.error = Some(format!("출력을 저장하지 못했습니다. {}", err(error)));
+        result.error = Some(format!("결과를 저장하지 못했습니다. {}", err(error)));
     }
     result
 }
@@ -86,8 +89,7 @@ fn execution_result(id: &str, outcome: Result<Option<i32>>) -> RunResult {
 }
 // CLI · 비정상 종료 안내
 fn cli_error(code: Option<i32>) -> Option<String> {
-    (code != Some(0))
-        .then(|| "CLI가 오류로 종료됐습니다. 저장된 출력에서 원인을 확인하세요.".into())
+    (code != Some(0)).then(|| "AI 도구가 작업을 끝내지 못했습니다. 실행 결과를 확인하세요.".into())
 }
 #[cfg(test)]
 mod tests;

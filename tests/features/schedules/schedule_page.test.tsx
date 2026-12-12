@@ -91,7 +91,7 @@ it("수정을 요청할 때만 예약의 프롬프트를 읽는다", async () =>
     screen.getByRole("button", { name: "예약 테스트 예약 수정" }),
   );
   expect(
-    (await screen.findByLabelText<HTMLInputElement>("프롬프트")).value,
+    (await screen.findByLabelText<HTMLInputElement>("요청 내용")).value,
   ).toBe("편집할 프롬프트");
   expect(invoke).toHaveBeenCalledWith("schedule_details", { id: "job-1" });
 });

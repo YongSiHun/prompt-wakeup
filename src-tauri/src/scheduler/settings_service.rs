@@ -54,18 +54,18 @@ impl SettingsService {
     pub fn validate(settings: &Settings) -> Result<()> {
         require(
             ["system", "light", "dark"].contains(&settings.theme.as_str()),
-            "사용할 테마를 선택하세요.",
+            "화면 색상을 선택하세요.",
         )?;
         require(
             (1..=3650).contains(&settings.retention_days),
-            "실행 이력 보관 기간을 1~3650일로 입력하세요.",
+            "실행 기록을 보관할 기간을 1~3650일 사이로 입력하세요.",
         )?;
         require(
             settings
                 .custom_cli_paths
                 .keys()
                 .all(|key| CliKind::ALL.iter().any(|kind| kind.name() == key)),
-            "사용자 지정 CLI 종류가 올바르지 않습니다.",
+            "연결할 AI 도구를 다시 선택하세요.",
         )
     }
 }

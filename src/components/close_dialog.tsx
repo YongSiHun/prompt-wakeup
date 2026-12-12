@@ -18,8 +18,8 @@ export function CloseDialog({ onClose }: { onClose: () => void }) {
     <Modal title="앱 닫기" dismissDisabled={busy} onClose={onClose}>
       <div className="modal-message">
         <p>
-          트레이에 두면 창을 닫아도 예약을 실행합니다. 종료하면 앱을 다시 열
-          때까지 예약 실행을 중지합니다.
+          창만 닫으면 예약한 시간에 작업을 실행합니다. 앱이 꺼진 동안에는 예약을
+          건너뜁니다.
         </p>
         {error && (
           <p className="notice error" role="alert">
@@ -45,7 +45,7 @@ export function CloseDialog({ onClose }: { onClose: () => void }) {
           disabled={busy}
           onClick={() => void close("tray")}
         >
-          트레이로 보내기
+          창만 닫기
         </button>
       </footer>
     </Modal>

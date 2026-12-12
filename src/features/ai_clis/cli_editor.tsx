@@ -25,15 +25,13 @@ export function CliEditor({
   const browse = useOperation();
   const busy = save.busy || browse.busy;
   const error = save.error ?? browse.error;
-  const title = initialKind
-    ? cliLabels[initialKind] + " 실행 파일"
-    : "AI CLI 연결";
+  const title = initialKind ? cliLabels[initialKind] + " 연결" : "AI 도구 연결";
 
   // OS · 실행 파일 선택 결과 반영
   function chooseFile() {
     save.clearError();
     return browse.run(async () => {
-      const selected = await tasks.chooseExecutable("CLI 실행 파일 선택");
+      const selected = await tasks.chooseExecutable("AI 도구 실행 파일 선택");
       if (typeof selected === "string") setPath(selected);
     });
   }
@@ -43,8 +41,8 @@ export function CliEditor({
     event.preventDefault();
     browse.clearError();
     void save.run(async () => {
-      if (!kind) throw new Error("연결할 AI CLI를 선택하세요.");
-      if (!path.trim()) throw new Error("실행 파일 경로를 입력하세요.");
+      if (!kind) throw new Error("연결할 AI 도구를 선택하세요.");
+      if (!path.trim()) throw new Error("연결할 파일을 선택하세요.");
       const cli = await useAppStore.getState().registerCli(kind, path);
       onSaved?.(cli);
       onClose();
@@ -62,7 +60,7 @@ export function CliEditor({
         <fieldset className="form-fields" disabled={busy}>
           {!initialKind && (
             <label>
-              AI CLI
+              AI 도구
               <select
                 required
                 value={kind}
@@ -71,7 +69,7 @@ export function CliEditor({
                   setKind(event.target.value as CliKind | "")
                 }
               >
-                <option value="">AI CLI 선택</option>
+                <option value="">AI 도구 선택</option>
                 {cliKinds.map((name) => (
                   <option key={name} value={name}>
                     {cliLabels[name]}
@@ -81,7 +79,7 @@ export function CliEditor({
             </label>
           )}
           <div className="path-field">
-            <label htmlFor={pathId}>실행 파일 경로</label>
+            <label htmlFor={pathId}>파일 위치</label>
             <div className="field-row">
               <input
                 required
@@ -95,16 +93,14 @@ export function CliEditor({
                   browse.clearError();
                   setPath(event.target.value);
                 }}
-                placeholder="설치된 CLI의 절대 경로"
+                placeholder="파일 위치 붙여넣기"
               />
               <button type="button" onClick={() => void chooseFile()}>
                 파일 선택
               </button>
             </div>
           </div>
-          <p className="hint">
-            실행 파일의 버전을 확인한 뒤 경로를 저장합니다.
-          </p>
+          <p className="hint">설치한 AI 도구의 실행 파일을 선택하세요.</p>
           {error && (
             <p className="notice error" role="alert">
               {error}
@@ -114,7 +110,7 @@ export function CliEditor({
         <footer className="modal-actions">
           <ModalCancelButton disabled={busy}>취소</ModalCancelButton>
           <button type="submit" className="primary" disabled={busy}>
-            {save.busy ? "확인 중…" : "경로 저장"}
+            {save.busy ? "확인 중…" : "연결하기"}
           </button>
         </footer>
       </form>

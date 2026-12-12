@@ -59,9 +59,9 @@ export function buildInput(
 ): ScheduleInput {
   const name = draft.name.trim();
   if (!name) throw new Error("작업 이름을 입력하세요.");
-  if (!draft.cli) throw new Error("AI CLI를 선택하세요.");
+  if (!draft.cli) throw new Error("AI 도구를 선택하세요.");
   const path = selectedCliPath(draft, clis);
-  if (!path) throw new Error("AI CLI 실행 파일을 연결하세요.");
+  if (!path) throw new Error("사용할 AI 도구를 연결하세요.");
   validatePrompt(draft.prompt);
 
   const time = normalizeTime(draft.time);
@@ -79,11 +79,11 @@ export function buildInput(
 
 // 검증 · 프롬프트 내용과 크기 확인
 function validatePrompt(prompt: string) {
-  if (!prompt.trim()) throw new Error("프롬프트를 작성하세요.");
+  if (!prompt.trim()) throw new Error("AI에게 맡길 일을 적으세요.");
   if (prompt.includes("\0"))
-    throw new Error("프롬프트에 사용할 수 없는 문자가 있습니다.");
+    throw new Error("요청 내용에 사용할 수 없는 문자가 있습니다.");
   if (new TextEncoder().encode(prompt).byteLength > 1_000_000)
-    throw new Error("프롬프트 크기를 1MB 이하로 줄여 주세요.");
+    throw new Error("요청 내용이 너무 깁니다. 내용을 줄여 주세요.");
 }
 
 // 변환 · 로컬 시각의 시분초 자리 맞춤

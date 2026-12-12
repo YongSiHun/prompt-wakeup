@@ -4,7 +4,7 @@ import { useAppStore } from "../stores/app_store";
 
 const pages = {
   schedules: "예약 작업",
-  executions: "실행 이력",
+  executions: "실행 기록",
   settings: "설정",
 };
 export type Page = keyof typeof pages;

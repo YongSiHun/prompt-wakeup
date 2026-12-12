@@ -9,7 +9,7 @@ beforeEach(() => {
   resetAppStore();
 });
 it.each([
-  ["트레이로 보내기", "tray"],
+  ["창만 닫기", "tray"],
   ["앱 종료", "quit"],
 ])("%s 선택을 백엔드에 전달한다", async (label, action) => {
   vi.mocked(invoke).mockResolvedValue(undefined);

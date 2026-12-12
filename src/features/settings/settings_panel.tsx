@@ -57,7 +57,7 @@ function SettingsForm() {
       <fieldset className="form-fields" disabled={busy}>
         <div className="field-grid">
           <label>
-            기본 AI CLI
+            기본 AI 도구
             <CliSelect
               clis={clis}
               value={settings.default_cli ?? ""}
@@ -67,14 +67,14 @@ function SettingsForm() {
             />
           </label>
           <label>
-            테마
+            화면 색상
             <select
               value={settings.theme}
               onChange={(event) =>
                 update("theme", event.target.value as Settings["theme"])
               }
             >
-              <option value="system">시스템 설정 따르기</option>
+              <option value="system">기기 설정 따르기</option>
               <option value="light">밝게</option>
               <option value="dark">어둡게</option>
             </select>
@@ -86,7 +86,7 @@ function SettingsForm() {
           onChange={(path) => update("default_directory", path)}
         />
         <label className="retention-field">
-          실행 이력 보관 기간
+          실행 기록 보관 기간
           <span className="number-field">
             <input
               type="number"
@@ -103,7 +103,7 @@ function SettingsForm() {
           </span>
         </label>
         <p id="retention-help" className="hint">
-          보관 기간이 지난 실행 이력과 출력 파일은 자동으로 삭제됩니다.
+          이 기간이 지나면 실행 기록과 결과 파일을 자동으로 삭제합니다.
         </p>
         {error && (
           <p className="notice error" role="alert">

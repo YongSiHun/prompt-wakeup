@@ -107,7 +107,7 @@ fn output_collision_preserves_the_file_and_records_failure() {
     assert!(result
         .error
         .unwrap()
-        .contains("출력 파일을 만들 수 없습니다"));
+        .contains("결과 파일을 만들 수 없습니다"));
     assert_eq!(std::fs::read_to_string(output).unwrap(), "기존 출력");
     assert!(!directory.path().join("received.txt").exists());
 }

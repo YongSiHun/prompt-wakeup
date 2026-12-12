@@ -22,7 +22,7 @@ impl ScheduleService {
         require(!input.name.is_empty(), "작업 이름을 입력하세요.")?;
         require(
             input.scheduled_at > Utc::now(),
-            "현재 시각보다 이후로 예약하세요.",
+            "지금보다 늦은 시간으로 예약하세요.",
         )?;
         match id {
             Some(id) => Self::update(state, &id, input),

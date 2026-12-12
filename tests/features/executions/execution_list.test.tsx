@@ -43,19 +43,21 @@ it("펼친 이력에 해당하는 출력만 요청하고 작업별로 분리해 
     }),
   });
   render(<ExecutionList />);
-  expect(screen.queryByLabelText("첫 작업 출력")).toBeNull();
+  expect(screen.queryByLabelText("첫 작업 실행 결과")).toBeNull();
   expect(invoke).not.toHaveBeenCalledWith("execution_output", {
     id: "run-1",
     knownRevision: null,
   });
-  const first = screen.getByRole("article", { name: "첫 작업 실행 이력" });
-  fireEvent.click(within(first).getByRole("button", { name: "상세 보기" }));
+  const first = screen.getByRole("article", { name: "첫 작업 실행 기록" });
+  fireEvent.click(within(first).getByRole("button", { name: "자세히 보기" }));
   await waitFor(() =>
-    expect(screen.getByLabelText("첫 작업 출력").textContent).toContain(
+    expect(screen.getByLabelText("첫 작업 실행 결과").textContent).toContain(
       "첫 작업 stderr",
     ),
   );
-  expect(screen.getByLabelText("둘째 작업 출력").textContent).toBe("둘째 결과");
+  expect(screen.getByLabelText("둘째 작업 실행 결과").textContent).toBe(
+    "둘째 결과",
+  );
 });
 
 it("종료된 작업만 삭제할 수 있다", async () => {
@@ -74,23 +76,23 @@ it("종료된 작업만 삭제할 수 있다", async () => {
   });
   render(<ExecutionList />);
   expect(
-    screen.queryByRole("button", { name: "첫 작업 실행 이력 삭제" }),
+    screen.queryByRole("button", { name: "첫 작업 실행 기록 삭제" }),
   ).toBeNull();
-  const done = screen.getByRole("article", { name: "완료 작업 실행 이력" });
-  fireEvent.click(within(done).getByRole("button", { name: "상세 보기" }));
+  const done = screen.getByRole("article", { name: "완료 작업 실행 기록" });
+  fireEvent.click(within(done).getByRole("button", { name: "자세히 보기" }));
   fireEvent.click(
-    within(done).getByRole("button", { name: "완료 작업 실행 이력 삭제" }),
+    within(done).getByRole("button", { name: "완료 작업 실행 기록 삭제" }),
   );
   const dialog = screen.getByRole("dialog", {
-    name: "실행 이력을 삭제할까요?",
+    name: "실행 기록을 삭제할까요?",
   });
-  fireEvent.click(within(dialog).getByRole("button", { name: "이력 삭제" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "기록 삭제" }));
   await waitFor(() =>
     expect(invoke).toHaveBeenCalledWith("delete_execution", { id: "done" }),
   );
 });
 
-it("삭제된 예약의 실행 오류와 종료 코드도 표시한다", () => {
+it("삭제된 예약의 실행 오류와 오류 번호도 표시한다", () => {
   showRecord({
     status: "failed",
     ended_at: "2026-01-01T00:01:00Z",
@@ -99,13 +101,13 @@ it("삭제된 예약의 실행 오류와 종료 코드도 표시한다", () => {
   });
   expect(screen.getByText("권한 거부")).toBeTruthy();
   expect(screen.getByText("실패")).toBeTruthy();
-  expect(screen.getByText(/종료 코드 7/)).toBeTruthy();
+  expect(screen.getByText(/오류 번호 7/)).toBeTruthy();
 });
 
 it("기록이 없으면 빈 상태를 표시한다", () => {
   render(<ExecutionList />);
   expect(
-    screen.getByRole("heading", { name: "실행 이력이 없습니다" }),
+    screen.getByRole("heading", { name: "실행 기록이 없습니다" }),
   ).toBeTruthy();
 });
 
@@ -115,9 +117,9 @@ it("프롬프트를 요청할 때 실행 당시 원문을 읽는다", async () =
     .mockResolvedValueOnce(makeOutput("출력"))
     .mockResolvedValueOnce({ source: "recorded", text: prompt });
   showRecord();
-  expect(screen.queryByLabelText("첫 작업 프롬프트")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "프롬프트 보기" }));
-  expect((await screen.findByLabelText("첫 작업 프롬프트")).textContent).toBe(
+  expect(screen.queryByLabelText("첫 작업 요청 내용")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "요청 내용 보기" }));
+  expect((await screen.findByLabelText("첫 작업 요청 내용")).textContent).toBe(
     prompt,
   );
   expect(invoke).toHaveBeenCalledWith("execution_prompt", { id: "run-1" });
@@ -128,17 +130,19 @@ it("이전 기록이 현재 예약의 프롬프트를 가져왔음을 표시한�
     .mockResolvedValueOnce(makeOutput("출력"))
     .mockResolvedValueOnce({ source: "schedule", text: "현재 예약 내용" });
   showRecord();
-  fireEvent.click(screen.getByRole("button", { name: "프롬프트 보기" }));
-  expect((await screen.findByLabelText("첫 작업 프롬프트")).textContent).toBe(
+  fireEvent.click(screen.getByRole("button", { name: "요청 내용 보기" }));
+  expect((await screen.findByLabelText("첫 작업 요청 내용")).textContent).toBe(
     "현재 예약 내용",
   );
-  expect(screen.getByText(/현재 예약의 프롬프트를 표시합니다/)).toBeTruthy();
+  expect(
+    screen.getByText(/현재 예약에 저장된 요청 내용을 보여 줍니다/),
+  ).toBeTruthy();
 });
 
 it("원문이 없는 이력에 프롬프트 부재를 표시한다", async () => {
   showRecord();
-  fireEvent.click(screen.getByRole("button", { name: "프롬프트 보기" }));
-  expect(await screen.findByText("저장된 프롬프트가 없습니다.")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "요청 내용 보기" }));
+  expect(await screen.findByText("저장된 요청 내용이 없습니다.")).toBeTruthy();
 });
 
 it.each([
@@ -156,7 +160,7 @@ it.each([
   {
     status: "unknown" as const,
     ended_at: "2026-01-01T00:01:00Z",
-    expected: "결과 확인 불가",
+    expected: "결과를 알 수 없음",
   },
 ])(
   "작업 제목 옆에 상태 $expected 를 표시한다",
@@ -192,16 +196,16 @@ it("이전 이력은 더 보기로 표시하고 펼칠 때 출력을 읽는다",
   });
   render(<ExecutionList />);
   expect(screen.getAllByRole("article")).toHaveLength(20);
-  fireEvent.click(screen.getByRole("button", { name: "이전 이력 더 보기" }));
+  fireEvent.click(screen.getByRole("button", { name: "이전 기록 더 보기" }));
   expect(loadOlder).toHaveBeenCalledOnce();
   expect(screen.getAllByRole("article")).toHaveLength(21);
-  const oldest = screen.getByRole("article", { name: "작업 0 실행 이력" });
+  const oldest = screen.getByRole("article", { name: "작업 0 실행 기록" });
   expect(invoke).not.toHaveBeenCalledWith("execution_output", {
     id: "run-0",
     knownRevision: null,
   });
-  fireEvent.click(within(oldest).getByRole("button", { name: "상세 보기" }));
-  expect(await screen.findByLabelText("작업 0 출력")).toBeTruthy();
+  fireEvent.click(within(oldest).getByRole("button", { name: "자세히 보기" }));
+  expect(await screen.findByLabelText("작업 0 실행 결과")).toBeTruthy();
 });
 
 // 테스트 · 새 실행이 추가돼도 출력 조회는 기존에 펼친 이력만 수행
@@ -214,14 +218,14 @@ it("새 이력이 도착해도 추가 출력 조회를 자동으로 시작하지
       data: makeSnapshot({ executions: [makeExecution(), latest] }),
     });
   });
-  expect(screen.queryByLabelText("새 작업 출력")).toBeNull();
+  expect(screen.queryByLabelText("새 작업 실행 결과")).toBeNull();
   expect(invoke).not.toHaveBeenCalledWith("execution_output", {
     id: "run-2",
     knownRevision: null,
   });
 });
 
-// 테스트 · 단일 실행 이력 열기
+// 테스트 · 단일 실행 기록 열기
 function showRecord(overrides: Parameters<typeof makeExecution>[0] = {}) {
   useAppStore.setState({
     data: makeSnapshot({ executions: [makeExecution(overrides)] }),

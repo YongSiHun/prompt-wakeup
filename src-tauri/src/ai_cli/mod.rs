@@ -90,7 +90,7 @@ pub fn validate_identity(kind: CliKind, path: &str) -> Result<()> {
         .unwrap_or("");
     require(
         stem.eq_ignore_ascii_case(kind.name()),
-        &format!("{} 실행 파일을 선택하세요.", kind.name()),
+        &format!("설치 폴더에서 {} 실행 파일을 선택하세요.", kind.name()),
     )
 }
 // CLI · 안전한 명령 구성
@@ -112,13 +112,13 @@ fn batch_command(path: &str, arguments: &[String]) -> Result<Command> {
     use std::os::windows::process::CommandExt;
     require(
         !path.contains(['%', '!', '&', '|', '<', '>', '^', '"']),
-        "명령 스크립트 경로에 사용할 수 없는 문자가 있습니다. CLI 실행 파일(.exe)을 선택하세요.",
+        "파일 위치에 사용할 수 없는 문자가 있습니다. .exe로 끝나는 실행 파일을 선택하세요.",
     )?;
     require(
         arguments
             .iter()
             .all(|value| value.chars().all(safe_argument)),
-        "지원하지 않는 셸 런처 인자입니다.",
+        "이 파일로 작업을 시작할 수 없습니다. 다른 실행 파일을 선택하세요.",
     )?;
     let quoted = arguments
         .iter()
@@ -188,7 +188,7 @@ fn detection_failure(kind: CliKind) -> CliInfo {
         executable_path: String::new(),
         available: false,
         version: None,
-        validation_error: Some("CLI 검색이 중단됐습니다. 설치된 CLI를 다시 찾으세요.".into()),
+        validation_error: Some("AI 도구 찾기가 중단됐습니다. 다시 찾아 주세요.".into()),
     }
 }
 // CLI · 종류별 실행 인자 구성

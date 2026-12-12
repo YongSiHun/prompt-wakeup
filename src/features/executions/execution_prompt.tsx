@@ -16,7 +16,7 @@ export function ExecutionPrompt({ id, name }: { id: string; name: string }) {
         aria-controls={contentId}
         onClick={() => setExpanded(!expanded)}
       >
-        프롬프트 {expanded ? "접기" : "보기"}
+        요청 내용 {expanded ? "접기" : "보기"}
       </button>
       <div id={contentId} hidden={!expanded}>
         {expanded && <PromptContent id={id} name={name} />}
@@ -34,7 +34,7 @@ function PromptContent({ id, name }: { id: string; name: string }) {
   if (resource.status === "loading")
     return (
       <p className="hint" role="status">
-        프롬프트를 불러오는 중…
+        요청 내용을 불러오는 중…
       </p>
     );
   if (resource.status === "error") {
@@ -49,16 +49,14 @@ function PromptContent({ id, name }: { id: string; name: string }) {
   }
   const prompt = resource.value;
   if (prompt.source === "unavailable")
-    return <p className="hint">저장된 프롬프트가 없습니다.</p>;
+    return <p className="hint">저장된 요청 내용이 없습니다.</p>;
 
   return (
     <>
       {prompt.source === "schedule" && (
-        <p className="hint">
-          이 이력에는 실행 당시 원문이 없어 현재 예약의 프롬프트를 표시합니다.
-        </p>
+        <p className="hint">현재 예약에 저장된 요청 내용을 보여 줍니다.</p>
       )}
-      <pre tabIndex={0} aria-label={name + " 프롬프트"}>
+      <pre tabIndex={0} aria-label={name + " 요청 내용"}>
         {prompt.text}
       </pre>
     </>

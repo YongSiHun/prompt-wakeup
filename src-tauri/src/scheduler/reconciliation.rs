@@ -85,8 +85,7 @@ fn lost_process(
         unknown(
             execution,
             now,
-            "작업 프로세스가 실행 결과를 남기지 않고 종료됐습니다. 저장된 출력을 확인해 주세요."
-                .into(),
+            "작업이 끝났지만 성공했는지 알 수 없습니다. 저장된 결과를 확인하세요.".into(),
         )
     })
 }
@@ -103,6 +102,6 @@ fn expired_claim(
     Some(unknown(
         execution,
         now,
-        "작업 프로세스가 시작됐는지 확인할 수 없습니다.".into(),
+        "작업이 시작됐는지 확인할 수 없습니다.".into(),
     ))
 }

@@ -121,7 +121,7 @@ impl SchedulerManager {
             .executions
             .iter()
             .find(|execution| execution.id == id)
-            .ok_or("실행 이력을 찾을 수 없습니다.")?;
+            .ok_or("실행 기록을 찾을 수 없습니다.")?;
         if let Some(prompt) = &execution.prompt {
             return Ok(SavedPrompt::Recorded(prompt.clone()));
         }
@@ -155,7 +155,7 @@ impl SchedulerManager {
             .executions
             .iter()
             .any(|execution| execution.id == id);
-        crate::security::require(exists, "실행 이력을 찾을 수 없습니다.")?;
+        crate::security::require(exists, "실행 기록을 찾을 수 없습니다.")?;
         self.repository.run_path(id, "output")
     }
 }

@@ -20,15 +20,15 @@ export function ExecutionFile({
   return (
     <div className="execution-file">
       <div className="file-location">
-        <span>출력 파일</span>
-        <code aria-label={name + " 출력 파일 경로"}>{path}</code>
+        <span>결과 파일</span>
+        <code aria-label={name + " 결과 파일 위치"}>{path}</code>
       </div>
       <div className="actions">
         <button
           type="button"
           disabled={busy}
           onClick={() => void open(false)}
-          aria-label={name + " 출력 파일 열기"}
+          aria-label={name + " 결과 파일 열기"}
         >
           파일 열기
         </button>

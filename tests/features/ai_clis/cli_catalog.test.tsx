@@ -28,12 +28,12 @@ it("설치가 감지되지 않아도 선택한 종류에 경로를 등록한다"
   vi.mocked(invoke).mockResolvedValue(cli);
   render(<CliCatalog />);
   fireEvent.click(
-    screen.getByRole("button", { name: "Claude Code 경로 선택" }),
+    screen.getByRole("button", { name: "Claude Code 직접 연결" }),
   );
-  fireEvent.change(screen.getByLabelText("실행 파일 경로"), {
+  fireEvent.change(screen.getByLabelText("파일 위치"), {
     target: { value: "  " + cli.executable_path + "  " },
   });
-  fireEvent.click(screen.getByRole("button", { name: "경로 저장" }));
+  fireEvent.click(screen.getByRole("button", { name: "연결하기" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(invoke).toHaveBeenCalledWith("manual_cli", {
     kind: cli.kind,
@@ -46,7 +46,7 @@ it("재탐색 버튼이 탐색을 요청한다", () => {
   const detect = vi.fn();
   useAppStore.setState({ detect });
   render(<CliCatalog />);
-  fireEvent.click(screen.getByRole("button", { name: "설치된 CLI 찾기" }));
+  fireEvent.click(screen.getByRole("button", { name: "설치된 AI 도구 찾기" }));
   expect(detect).toHaveBeenCalledOnce();
 });
 
@@ -65,18 +65,18 @@ it("확인에 실패한 경로와 수정 동작을 해당 CLI에 표시한다", 
   const row = screen.getByText("Gemini CLI").closest("article")!;
   expect(within(row).getByText("실행 파일 없음")).toBeTruthy();
   expect(
-    within(row).getByRole("button", { name: "Gemini CLI 경로 변경" }),
+    within(row).getByRole("button", { name: "Gemini CLI 연결 변경" }),
   ).toBeTruthy();
 });
 
 it("경로 검증 실패는 편집 창에 표시한다", async () => {
   vi.mocked(invoke).mockRejectedValue("버전을 확인하지 못했습니다.");
   render(<CliCatalog />);
-  fireEvent.click(screen.getByRole("button", { name: "Codex 경로 선택" }));
-  fireEvent.change(screen.getByLabelText("실행 파일 경로"), {
+  fireEvent.click(screen.getByRole("button", { name: "Codex 직접 연결" }));
+  fireEvent.change(screen.getByLabelText("파일 위치"), {
     target: { value: "C:/tools/codex.exe" },
   });
-  fireEvent.click(screen.getByRole("button", { name: "경로 저장" }));
+  fireEvent.click(screen.getByRole("button", { name: "연결하기" }));
   expect((await screen.findByRole("alert")).textContent).toBe(
     "버전을 확인하지 못했습니다.",
   );

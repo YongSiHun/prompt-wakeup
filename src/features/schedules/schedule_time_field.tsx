@@ -25,7 +25,7 @@ export function ScheduleTimeField({
 
   return (
     <fieldset className="schedule-time">
-      <legend>실행 시각</legend>
+      <legend>실행 날짜와 시간</legend>
       <div className="time-fields">
         <label>
           날짜

@@ -77,13 +77,13 @@ export function ScheduleForm({
           </label>
           <div className="cli-field">
             <label>
-              AI CLI
+              AI 도구
               <CliSelect
                 required
                 clis={clis}
                 value={selectedCli}
                 allowSaved={Boolean(draft.cliPath)}
-                emptyLabel={detecting ? "설치된 CLI를 찾는 중…" : "AI CLI 선택"}
+                emptyLabel={detecting ? "AI 도구 찾는 중…" : undefined}
                 onChange={(cli) => {
                   clearError();
                   setDraft((current) => ({ ...current, cli, cliPath: "" }));
@@ -91,7 +91,7 @@ export function ScheduleForm({
               />
             </label>
             <button type="button" onClick={() => setEditingCli(true)}>
-              {selectedCli ? "경로 변경" : "실행 파일 연결"}
+              {selectedCli ? "연결 변경" : "직접 연결"}
             </button>
             {cliPath && (
               <code className="field-path" title={cliPath}>
@@ -106,13 +106,13 @@ export function ScheduleForm({
             onChange={(path) => update("directory", path)}
           />
           <label>
-            프롬프트
+            요청 내용
             <textarea
               required
               rows={5}
               value={draft.prompt}
               onChange={(event) => update("prompt", event.target.value)}
-              placeholder="AI CLI에 전달할 작업을 입력하세요."
+              placeholder="AI에게 맡길 일을 적으세요."
             />
           </label>
           <ScheduleTimeField
@@ -120,7 +120,8 @@ export function ScheduleForm({
             onChange={(time) => update("time", time)}
           />
           <p className="hint">
-            앱이 종료됐거나 기기가 절전 중이면 해당 시각의 예약을 건너뜁니다.
+            예약한 시간에 PromptWakeup이 꺼져 있거나 기기가 절전 중이면 작업을
+            건너뜁니다.
           </p>
           {error && (
             <p className="notice error" role="alert">
