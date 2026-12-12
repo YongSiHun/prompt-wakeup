@@ -429,7 +429,8 @@ button.icon-button {
   background: var(--selected);
 }
 
-.badge.completed {
+.badge.completed,
+.badge.input_sent {
   color: var(--success);
   background: var(--success-bg);
 }
@@ -712,6 +713,38 @@ textarea {
 
 .field-path {
   grid-column: 1 / -1;
+}
+
+.desktop-readiness {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: 9px 14px;
+  padding: 11px 13px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--subtle);
+}
+
+.desktop-readiness > div {
+  flex: 1 1 220px;
+}
+
+.desktop-readiness p + p {
+  margin-top: 4px;
+}
+
+.desktop-readiness > .notice {
+  width: 100%;
+}
+
+.desktop-input-settings > summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+
+.desktop-input-settings > .form-fields {
+  margin-top: 9px;
 }
 
 .field-grid {

@@ -4,12 +4,14 @@ pub mod process_probe;
 mod ticket;
 use crate::{
     models::*,
-    security::require,
+    security::{require, SecurityValidator},
     storage::{atomic, err, Result, StorageRepository},
 };
 use chrono::Utc;
-use process::execute;
-use std::{fs::OpenOptions, io::Write};
+use std::{
+    fs::{File, OpenOptions},
+    io::Write,
+};
 
 pub struct ExecutionService;
 impl ExecutionService {
@@ -53,15 +55,25 @@ fn capture_job(repository: &StorageRepository, id: &str, input: &ScheduleInput) 
             .map_err(err)
     });
     match output {
-        Ok(file) => capture_output(&file, id, input),
+        Ok(file) => capture_output(repository, &file, id, input),
         Err(error) => execution_result(id, Err(format!("결과 파일을 만들 수 없습니다. {error}"))),
     }
 }
 
 // I/O · 종료 정보 기록과 출력 동기화
-fn capture_output(output: &std::fs::File, id: &str, input: &ScheduleInput) -> RunResult {
-    let mut result = execution_result(id, execute(input, output));
-    let status = result.error.as_deref().unwrap_or("정상 종료");
+fn capture_output(
+    repository: &StorageRepository,
+    output: &File,
+    id: &str,
+    input: &ScheduleInput,
+) -> RunResult {
+    let mut result = execution_result(id, execute(repository, input, output));
+    let message = if result.desktop_input_sent {
+        "대상 앱에 요청 내용을 전달했습니다. 응답은 해당 앱에서 확인하세요."
+    } else {
+        "정상 종료"
+    };
+    let status = result.error.as_deref().unwrap_or(message);
     if let Err(error) =
         writeln!(&*output, "\nPromptWakeup · {status}").and_then(|_| output.sync_all())
     {
@@ -70,26 +82,52 @@ fn capture_output(output: &std::fs::File, id: &str, input: &ScheduleInput) -> Ru
     result
 }
 
+enum JobOutcome {
+    CliExit(Option<i32>),
+    DesktopInput,
+}
+
+fn execute(
+    repository: &StorageRepository,
+    input: &ScheduleInput,
+    output: &File,
+) -> Result<JobOutcome> {
+    SecurityValidator::input(input, false)?;
+    match &input.target {
+        ScheduleTarget::Cli {
+            cli,
+            cli_path,
+            working_directory,
+        } => {
+            let plan = crate::ai_cli::plan(*cli, cli_path, working_directory);
+            process::execute(plan, &input.prompt, output).map(JobOutcome::CliExit)
+        }
+        ScheduleTarget::Desktop { desktop } => {
+            crate::desktop_app::deliver(&repository.root, &desktop.app, &input.prompt)?;
+            Ok(JobOutcome::DesktopInput)
+        }
+    }
+}
+
 // 변환 · 실행 결과 기록
-fn execution_result(id: &str, outcome: Result<Option<i32>>) -> RunResult {
-    match outcome {
-        Ok(code) => RunResult {
-            execution_id: id.into(),
-            ended_at: Utc::now(),
-            exit_code: code,
-            error: cli_error(code),
-        },
-        Err(error) => RunResult {
-            execution_id: id.into(),
-            ended_at: Utc::now(),
-            exit_code: None,
-            error: Some(error),
-        },
+fn execution_result(id: &str, outcome: Result<JobOutcome>) -> RunResult {
+    let (exit_code, error, desktop_input_sent) = match outcome {
+        Ok(JobOutcome::CliExit(code)) => (code, cli_error(code), false),
+        Ok(JobOutcome::DesktopInput) => (None, None, true),
+        Err(error) => (None, Some(error), false),
+    };
+    RunResult {
+        execution_id: id.into(),
+        ended_at: Utc::now(),
+        exit_code,
+        error,
+        desktop_input_sent,
     }
 }
 // CLI · 비정상 종료 안내
 fn cli_error(code: Option<i32>) -> Option<String> {
-    (code != Some(0)).then(|| "AI 도구가 작업을 끝내지 못했습니다. 실행 결과를 확인하세요.".into())
+    (code != Some(0))
+        .then(|| "AI 에이전트가 작업을 끝내지 못했습니다. 실행 결과를 확인하세요.".into())
 }
 #[cfg(test)]
 mod tests;

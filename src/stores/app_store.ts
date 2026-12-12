@@ -5,6 +5,9 @@ import { tasks } from "../services/tasks";
 import type {
   CliInfo,
   CliKind,
+  DesktopApp,
+  DesktopConnection,
+  InstalledApp,
   ScheduleInput,
   Settings,
   Snapshot,
@@ -20,10 +23,19 @@ interface Store {
   clis: CliInfo[];
   detecting: boolean;
   detectionError: string | null;
+  installedApps: InstalledApp[] | null;
+  scanningApps: boolean;
+  appScanError: string | null;
   error: string | null;
   refresh: () => Promise<void>;
   initialize: () => void;
   detect: () => Promise<void>;
+  scanApps: () => Promise<void>;
+  saveDesktopApp: (
+    id: string | null,
+    app: DesktopApp,
+  ) => Promise<DesktopConnection>;
+  removeDesktopApp: (id: string) => Promise<void>;
   loadOlderExecutions: () => Promise<void>;
   saveSchedule: (id: string | null, input: ScheduleInput) => Promise<void>;
   changeSchedule: (id: string, action: "run" | "cancel") => Promise<void>;
@@ -36,6 +48,7 @@ interface Store {
 let refreshRequest: Promise<void> | null = null;
 let refreshQueued = false;
 let detectionRequest: Promise<void> | null = null;
+let appScanRequest: Promise<void> | null = null;
 
 // 성능 · 변경 없는 목록 행의 참조 재사용
 function reuseRows<T extends { id: string }>(previous: T[], next: T[]): T[] {
@@ -57,6 +70,7 @@ function reuseSnapshot(previous: Snapshot | null, next: Snapshot): Snapshot {
       : next.settings,
     schedules: reuseRows(previous.schedules, next.schedules),
     executions: reuseRows(previous.executions, next.executions),
+    desktop_apps: reuseRows(previous.desktop_apps, next.desktop_apps),
     warnings: shallow(previous.warnings, next.warnings)
       ? previous.warnings
       : next.warnings,
@@ -124,9 +138,10 @@ async function loadOlderExecutions() {
 
 // 초기화 · 앱 요약과 CLI 목록 요청
 function initialize() {
-  const { data, clis } = useAppStore.getState();
+  const { data, clis, installedApps } = useAppStore.getState();
   if (!data && !refreshRequest) void refresh();
   if (clis.length === 0) void detect();
+  if (installedApps === null) void scanApps();
 }
 
 // CLI · 검색 결과와 수동 연결 경로 병합
@@ -157,6 +172,29 @@ function detect() {
     useAppStore.setState({ detecting: false });
   });
   return detectionRequest;
+}
+
+function scanApps(): Promise<void> {
+  if (appScanRequest) return appScanRequest;
+  useAppStore.setState({ scanningApps: true, appScanError: null });
+  appScanRequest = tasks
+    .installedApps()
+    .then(
+      (installedApps) => useAppStore.setState({ installedApps }),
+      (cause: unknown) =>
+        useAppStore.setState({ appScanError: errorMessage(cause) }),
+    )
+    .finally(() => {
+      appScanRequest = null;
+      useAppStore.setState({ scanningApps: false });
+    });
+  return appScanRequest;
+}
+
+async function saveDesktopApp(id: string | null, app: DesktopApp) {
+  const connection = await tasks.saveDesktopApp(id, app);
+  await useAppStore.getState().refresh();
+  return connection;
 }
 
 // 상태 · 변경 요청 후 저장된 상태 재조회
@@ -199,10 +237,16 @@ export const useAppStore = create<Store>((set) => ({
   clis: [],
   detecting: false,
   detectionError: null,
+  installedApps: null,
+  scanningApps: false,
+  appScanError: null,
   error: null,
   refresh,
   initialize,
   detect,
+  scanApps,
+  saveDesktopApp,
+  removeDesktopApp: (id) => perform(() => tasks.removeDesktopApp(id)),
   loadOlderExecutions,
   // 작업 · 예약 저장과 목록 갱신
   saveSchedule: (id, input) => perform(() => tasks.saveSchedule(id, input)),

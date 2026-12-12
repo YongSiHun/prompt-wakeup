@@ -6,7 +6,7 @@ fn fixture(code: i32) -> (tempfile::TempDir, StorageRepository, ScheduleInput) {
     let input = crate::test_support::input(directory.path());
     let script = format!("const fs=require('node:fs');if(process.argv.includes('--version')){{console.log('fixture 1');process.exit(0)}}console.log('한글 stdout');console.error('stderr fixture');const data=[];process.stdin.on('data',c=>data.push(c));process.stdin.on('end',()=>{{fs.writeFileSync('received.txt',Buffer.concat(data));process.exit({code})}});");
     std::fs::write(directory.path().join("fixture.cjs"), script).unwrap();
-    std::fs::write(&input.cli_path, cli_shim()).unwrap();
+    std::fs::write(crate::test_support::cli_path(directory.path()), cli_shim()).unwrap();
     (directory, repository, input)
 }
 // 테스트 · cli shim
@@ -31,11 +31,9 @@ fn prepare(repository: &StorageRepository, input: ScheduleInput) -> String {
 #[test]
 // 테스트 · noninteractive stdin preserves unicode quotes newlines
 fn noninteractive_stdin_preserves_unicode_quotes_newlines() {
-    let (directory, _repository, input) = fixture(0);
-    assert_eq!(
-        execute(&input, &tempfile::tempfile().unwrap()).unwrap(),
-        Some(0)
-    );
+    let (directory, repository, input) = fixture(0);
+    let result = execute(&repository, &input, &tempfile::tempfile().unwrap()).unwrap();
+    assert!(matches!(result, JobOutcome::CliExit(Some(0))));
     assert_eq!(
         std::fs::read_to_string(directory.path().join("received.txt")).unwrap(),
         input.prompt.as_ref()
@@ -57,11 +55,9 @@ fn nonzero_exit_is_recorded_without_retry() {
 #[test]
 // 테스트 · denied cli exit is not completed
 fn denied_cli_exit_is_not_completed() {
-    let (_directory, _repository, input) = fixture(13);
-    assert_eq!(
-        execute(&input, &tempfile::tempfile().unwrap()).unwrap(),
-        Some(13)
-    );
+    let (_directory, repository, input) = fixture(13);
+    let result = execute(&repository, &input, &tempfile::tempfile().unwrap()).unwrap();
+    assert!(matches!(result, JobOutcome::CliExit(Some(13))));
 }
 #[test]
 // 테스트 · tampered ticket never runs

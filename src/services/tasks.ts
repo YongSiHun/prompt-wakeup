@@ -2,6 +2,9 @@ import { desktop } from "../data/desktop";
 import type {
   CliInfo,
   CliKind,
+  DesktopApp,
+  DesktopConnection,
+  InstalledApp,
   ExecutionPrompt,
   OutputPreview,
   Schedule,
@@ -62,6 +65,14 @@ export const tasks = {
   // CLI · 직접 지정한 실행 파일 연결
   registerCli: (kind: CliKind, path: string) =>
     desktop.request<CliInfo>("manual_cli", { kind, path: path.trim() }),
+  installedApps: () =>
+    desktop.request<InstalledApp[]>("installed_desktop_apps"),
+  openDesktopApp: (path: string) =>
+    desktop.request<void>("open_desktop_app", { path }),
+  saveDesktopApp: (id: string | null, app: DesktopApp) =>
+    desktop.request<DesktopConnection>("save_desktop_app", { id, app }),
+  removeDesktopApp: (id: string) =>
+    desktop.request<void>("remove_desktop_app", { id }),
   // IPC · 트레이로 보내기 또는 종료
   closeApp: (action: "tray" | "quit") =>
     desktop.request<void>("close_app", { action }),

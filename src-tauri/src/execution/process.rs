@@ -1,6 +1,5 @@
 use crate::{
-    models::ScheduleInput,
-    security::SecurityValidator,
+    models::LaunchPlan,
     storage::{err, Result},
 };
 use std::{
@@ -10,9 +9,7 @@ use std::{
 };
 
 // CLI · stdin 전달·출력 저장
-pub(super) fn execute(input: &ScheduleInput, output: &fs::File) -> Result<Option<i32>> {
-    SecurityValidator::input(input, false)?;
-    let plan = crate::ai_cli::plan(input);
+pub(super) fn execute(plan: LaunchPlan, prompt: &str, output: &fs::File) -> Result<Option<i32>> {
     let mut command = crate::ai_cli::command(&plan.executable, &plan.arguments)?;
     command
         .current_dir(&plan.working_directory)
@@ -28,13 +25,13 @@ pub(super) fn execute(input: &ScheduleInput, output: &fs::File) -> Result<Option
     let mut stdin = child
         .stdin
         .take()
-        .ok_or("AI 도구에 요청 내용을 보내지 못했습니다.")?;
+        .ok_or("AI 에이전트에 요청 내용을 보내지 못했습니다.")?;
     std::thread::scope(|scope| {
-        let writer = scope.spawn(move || stdin.write_all(input.prompt.as_bytes()));
+        let writer = scope.spawn(move || stdin.write_all(prompt.as_bytes()));
         let status = child.wait().map_err(err)?;
         let delivered = writer
             .join()
-            .map_err(|_| "AI 도구에 요청 내용을 보내지 못했습니다.")?;
+            .map_err(|_| "AI 에이전트에 요청 내용을 보내지 못했습니다.")?;
         validate_delivery(status, delivered)?;
         Ok(status.code())
     })

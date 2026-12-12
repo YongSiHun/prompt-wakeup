@@ -1,44 +1,64 @@
-import type { CliInfo, CliKind } from "../../types";
+import type { AgentValue, CliInfo, DesktopConnection } from "../../types";
+import { desktopValue } from "../desktop_apps/desktop_agents";
 import { availableClis, cliLabels } from "./cli_service";
 
-// UI · 사용 가능한 CLI와 저장된 선택
-export function CliSelect({
+export function AgentSelect({
+  apps,
   clis,
   value,
-  allowSaved = false,
+  savedName,
   onChange,
   required,
-  emptyLabel = "AI 도구 선택",
+  emptyLabel = "AI 에이전트 선택",
 }: {
+  apps: DesktopConnection[];
   clis: CliInfo[];
-  value: CliKind | "";
-  allowSaved?: boolean;
-  onChange: (kind: CliKind | "") => void;
+  value: AgentValue;
+  savedName?: string;
+  onChange: (value: AgentValue) => void;
   required?: boolean;
   emptyLabel?: string;
 }) {
-  const choices = availableClis(clis);
-  const savedChoice =
-    value && allowSaved && !choices.some((cli) => cli.kind === value)
-      ? value
-      : "";
+  const desktops = apps.map((app) => ({
+    value: desktopValue(app.id),
+    name: app.name,
+  }));
+  const terminals = availableClis(clis).map(({ kind }) => ({
+    value: kind,
+    name: cliLabels[kind],
+  }));
+  const options = [...desktops, ...terminals];
+  const showSaved =
+    value && savedName && !options.some((item) => item.value === value);
   return (
     <select
       required={required}
       value={value}
-      onChange={(event) => onChange(event.target.value as CliKind | "")}
+      onChange={(event) => onChange(event.target.value as AgentValue)}
     >
       <option value="">{emptyLabel}</option>
-      {savedChoice && (
-        <option value={savedChoice}>
-          {cliLabels[savedChoice]} · 저장된 선택
-        </option>
-      )}
-      {choices.map(({ kind }) => (
-        <option key={kind} value={kind}>
-          {cliLabels[kind]}
+      {showSaved && <option value={value}>{savedName} · 저장된 선택</option>}
+      <AgentOptions label="데스크톱 에이전트" options={desktops} />
+      <AgentOptions label="CLI 에이전트" options={terminals} />
+    </select>
+  );
+}
+
+function AgentOptions({
+  label,
+  options,
+}: {
+  label: string;
+  options: { value: AgentValue; name: string }[];
+}) {
+  if (options.length === 0) return null;
+  return (
+    <optgroup label={label}>
+      {options.map(({ value, name }) => (
+        <option key={value} value={value}>
+          {name}
         </option>
       ))}
-    </select>
+    </optgroup>
   );
 }

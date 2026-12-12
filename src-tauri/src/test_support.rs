@@ -1,18 +1,25 @@
 use crate::models::*;
 use chrono::{DateTime, Utc};
+use std::path::{Path, PathBuf};
 
 // 테스트 · input
-pub(crate) fn input(directory: &std::path::Path) -> ScheduleInput {
-    let cli = directory.join(if cfg!(windows) { "codex.cmd" } else { "codex" });
+pub(crate) fn cli_path(directory: &Path) -> PathBuf {
+    directory.join(if cfg!(windows) { "codex.cmd" } else { "codex" })
+}
+
+pub(crate) fn input(directory: &Path) -> ScheduleInput {
+    let cli = cli_path(directory);
     std::fs::write(&cli, version_fixture()).unwrap();
     make_executable(&cli);
     let time =
         DateTime::from_timestamp((Utc::now() + chrono::Duration::hours(1)).timestamp(), 0).unwrap();
     ScheduleInput {
         name: "한글 예약".into(),
-        cli: CliKind::Codex,
-        cli_path: cli.to_string_lossy().into(),
-        working_directory: directory.to_string_lossy().into(),
+        target: ScheduleTarget::Cli {
+            cli: CliKind::Codex,
+            cli_path: cli.to_string_lossy().into(),
+            working_directory: directory.to_string_lossy().into(),
+        },
         prompt: "한글 ' \" & $(touch bad) \n다음 줄 %PATH%".into(),
         scheduled_at: time,
         timezone: "Asia/Seoul".into(),

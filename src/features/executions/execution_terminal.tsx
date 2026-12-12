@@ -4,7 +4,7 @@ import { StatusBadge } from "../../components/status_badge";
 import { formatTime } from "../../lib/time";
 import { useAppStore } from "../../stores/app_store";
 import type { ExecutionRecord } from "../../types";
-import { cliLabels } from "../ai_clis/cli_service";
+import { agentName } from "../ai_clis/cli_service";
 import { ExecutionFile } from "./execution_file";
 import { ExecutionPrompt } from "./execution_prompt";
 import { useExecutionOutput } from "./use_execution_output";
@@ -33,7 +33,7 @@ export const ExecutionTerminal = memo(function ExecutionTerminal({
             <StatusBadge status={status} />
           </div>
           <p className="hint">
-            {cliLabels[record.cli]} ·{" "}
+            {agentName(record)} ·{" "}
             <time dateTime={record.started_at}>
               {formatTime(record.started_at)}
             </time>
@@ -86,7 +86,12 @@ function ExecutionOutput({ record }: { record: ExecutionRecord }) {
   );
   return (
     <section className="output">
-      <h3>실행 결과</h3>
+      <h3>{"desktop_name" in record ? "입력 기록" : "실행 결과"}</h3>
+      {"desktop_name" in record && (
+        <p className="hint">
+          응답은 대상 앱의 대화나 작업 화면에서 확인하세요.
+        </p>
+      )}
       {truncated && (
         <p className="hint">
           최근 내용만 표시합니다. 전체 내용은 결과 파일에서 볼 수 있습니다.

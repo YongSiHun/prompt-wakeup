@@ -1,6 +1,9 @@
 use super::{settings_service::Preferences, SchedulerManager};
 use crate::{
-    models::{CliKind, ExecutionRecord, ExecutionStatus, Schedule, ScheduleStatus},
+    models::{
+        DesktopConnection, ExecutionRecord, ExecutionStatus, Schedule, ScheduleStatus,
+        ScheduleTarget, TargetLabel,
+    },
     storage::{output_files, Result},
 };
 use chrono::{DateTime, Utc};
@@ -13,6 +16,7 @@ pub struct AppSnapshot {
     executions: Vec<ExecutionSummary>,
     has_more_executions: bool,
     settings: Preferences,
+    desktop_apps: Vec<DesktopConnection>,
     warnings: Vec<String>,
 }
 
@@ -20,8 +24,10 @@ pub struct AppSnapshot {
 struct ScheduleSummary {
     id: String,
     name: String,
-    cli: CliKind,
-    working_directory: String,
+    #[serde(flatten)]
+    target: TargetLabel,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    working_directory: Option<String>,
     scheduled_at: DateTime<Utc>,
     status: ScheduleStatus,
 }
@@ -32,8 +38,13 @@ impl From<&Schedule> for ScheduleSummary {
         Self {
             id: schedule.id.clone(),
             name: schedule.input.name.clone(),
-            cli: schedule.input.cli,
-            working_directory: schedule.input.working_directory.clone(),
+            target: schedule.input.target.label(),
+            working_directory: match &schedule.input.target {
+                ScheduleTarget::Cli {
+                    working_directory, ..
+                } => Some(working_directory.clone()),
+                ScheduleTarget::Desktop { .. } => None,
+            },
             scheduled_at: schedule.input.scheduled_at,
             status: schedule.status,
         }
@@ -44,7 +55,8 @@ impl From<&Schedule> for ScheduleSummary {
 struct ExecutionSummary {
     id: String,
     name: String,
-    cli: CliKind,
+    #[serde(flatten)]
+    target: TargetLabel,
     started_at: DateTime<Utc>,
     ended_at: Option<DateTime<Utc>>,
     status: ExecutionStatus,
@@ -58,7 +70,7 @@ impl From<&ExecutionRecord> for ExecutionSummary {
         Self {
             id: execution.id.clone(),
             name: execution.name.clone(),
-            cli: execution.cli,
+            target: execution.target.clone(),
             started_at: execution.started_at,
             ended_at: execution.ended_at,
             status: execution.status,
@@ -99,6 +111,7 @@ impl SchedulerManager {
                 .collect(),
             has_more_executions: start > 0,
             settings: Preferences::from(&state.settings),
+            desktop_apps: state.settings.desktop_apps.clone(),
             warnings: state.warnings.clone(),
         })
     }

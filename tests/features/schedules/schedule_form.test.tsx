@@ -78,13 +78,13 @@ it("CLI 기본 선택 없이 제목을 미리 채우고 실제 사용 가능한 
     ],
   });
   render(<ScheduleForm onClose={() => {}} />);
-  expect((screen.getByLabelText("AI 도구") as HTMLSelectElement).value).toBe(
-    "",
-  );
+  expect(
+    (screen.getByLabelText("AI 에이전트") as HTMLSelectElement).value,
+  ).toBe("");
   expect((screen.getByLabelText("작업 이름") as HTMLInputElement).value).toBe(
     "새 예약 작업",
   );
-  expect(screen.getByRole("option", { name: "Codex" })).toBeTruthy();
+  expect(screen.getByRole("option", { name: "Codex CLI" })).toBeTruthy();
   expect(screen.queryByRole("option", { name: /Claude Code/ })).toBeNull();
   expect(screen.getByRole("heading", { name: "새 예약" })).toBeTruthy();
 });
@@ -128,12 +128,12 @@ it("감지된 CLI가 없어도 예약 폼에서 CLI를 등록하고 경로를 �
   });
   vi.mocked(invoke).mockResolvedValue(cli);
   render(<ScheduleForm onClose={() => {}} />);
-  fireEvent.click(screen.getByRole("button", { name: "직접 연결" }));
-  const editor = screen.getByRole("dialog", { name: "AI 도구 연결" });
+  fireEvent.click(screen.getByRole("button", { name: "CLI 연결" }));
+  const editor = screen.getByRole("dialog", { name: "CLI 에이전트 연결" });
   expect(
-    (within(editor).getByLabelText("AI 도구") as HTMLSelectElement).value,
+    (within(editor).getByLabelText("AI 에이전트") as HTMLSelectElement).value,
   ).toBe("");
-  fireEvent.change(within(editor).getByLabelText("AI 도구"), {
+  fireEvent.change(within(editor).getByLabelText("AI 에이전트"), {
     target: { value: cli.kind },
   });
   fireEvent.change(within(editor).getByLabelText("파일 위치"), {
@@ -141,11 +141,13 @@ it("감지된 CLI가 없어도 예약 폼에서 CLI를 등록하고 경로를 �
   });
   fireEvent.click(within(editor).getByRole("button", { name: "연결하기" }));
   await waitFor(() =>
-    expect(screen.queryByRole("dialog", { name: "AI 도구 연결" })).toBeNull(),
+    expect(
+      screen.queryByRole("dialog", { name: "CLI 에이전트 연결" }),
+    ).toBeNull(),
   );
-  expect((screen.getByLabelText("AI 도구") as HTMLSelectElement).value).toBe(
-    cli.kind,
-  );
+  expect(
+    (screen.getByLabelText("AI 에이전트") as HTMLSelectElement).value,
+  ).toBe(cli.kind);
   expect(screen.getByText(cli.executable_path)).toBeTruthy();
   expect(invoke).toHaveBeenCalledTimes(1);
 });
@@ -187,6 +189,86 @@ it("다른 예약과 같은 이름도 공백을 정리해서 저장한다", asyn
     ),
   );
 });
+it("설치된 데스크톱 에이전트를 CLI보다 먼저 표시하고 앱으로 예약한다", async () => {
+  const app = {
+    name: "Codex Desktop",
+    path: "shell:AppsFolder\\OpenAI.Codex_test!App",
+  };
+  useAppStore.setState({ installedApps: [app] });
+  render(<ScheduleForm onClose={() => {}} />);
+  const chooser = screen.getByLabelText("AI 에이전트") as HTMLSelectElement;
+  expect(Array.from(chooser.options).map((option) => option.text)).toEqual([
+    "AI 에이전트 선택",
+    "Codex Desktop",
+    "Codex CLI",
+  ]);
+  fireEvent.change(chooser, { target: { value: "app:installed:" + app.path } });
+  expect(
+    screen.getByText("로그인이 필요한 앱은 해당 앱에서 미리 로그인해 두세요."),
+  ).toBeTruthy();
+  expect(screen.queryByLabelText("작업 폴더")).toBeNull();
+  fireEvent.change(screen.getByLabelText("요청 내용"), {
+    target: { value: "테스트 요청\n두 번째 줄" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "예약 저장" }));
+  await waitFor(() =>
+    expect(invoke).toHaveBeenCalledWith(
+      "save_schedule",
+      expect.objectContaining({
+        input: expect.objectContaining({
+          desktop: expect.objectContaining({ ...app, send_shortcut: "Enter" }),
+          prompt: "테스트 요청\n두 번째 줄",
+        }),
+      }),
+    ),
+  );
+  const input = vi
+    .mocked(invoke)
+    .mock.calls.find(([command]) => command === "save_schedule")?.[1] as {
+    input: object;
+  };
+  expect(input.input).not.toHaveProperty("working_directory");
+  expect(input.input).not.toHaveProperty("cli");
+});
+
+it("일반 데스크톱 앱을 이름으로 찾아 예약 화면에서 바로 연결한다", async () => {
+  const app = {
+    id: "editor-1",
+    name: "메모장",
+    path: "C:/Windows/notepad.exe",
+    window_title: "",
+    prepare_shortcut: "",
+    send_shortcut: "Enter",
+  };
+  useAppStore.setState({
+    installedApps: [app, { name: "다른 앱", path: "C:/Other.exe" }],
+  });
+  vi.mocked(invoke).mockResolvedValueOnce(app);
+  render(<ScheduleForm onClose={() => {}} />);
+  fireEvent.click(screen.getByRole("button", { name: "데스크톱 앱 추가" }));
+  const editor = screen.getByRole("dialog", { name: "데스크톱 앱 추가" });
+  fireEvent.change(within(editor).getByLabelText("앱 이름으로 검색"), {
+    target: { value: "메모" },
+  });
+  expect(within(editor).queryByRole("option", { name: "다른 앱" })).toBeNull();
+  fireEvent.change(within(editor).getByLabelText("설치된 앱"), {
+    target: { value: app.path },
+  });
+  fireEvent.click(within(editor).getByRole("button", { name: "저장" }));
+  await waitFor(() =>
+    expect(
+      screen.queryByRole("dialog", { name: "데스크톱 앱 추가" }),
+    ).toBeNull(),
+  );
+  expect(
+    (screen.getByLabelText("AI 에이전트") as HTMLSelectElement).value,
+  ).toBe("app:" + app.id);
+  expect(invoke).toHaveBeenCalledWith("save_desktop_app", {
+    id: null,
+    app: expect.objectContaining({ name: app.name, path: app.path }),
+  });
+});
+
 it("공백만 입력한 프롬프트는 저장하지 않고 폼 안에 오류를 표시한다", async () => {
   render(<ScheduleForm onClose={() => {}} />);
   fireEvent.change(screen.getByLabelText("요청 내용"), {
@@ -244,9 +326,9 @@ it("예약 작성 중 탐색한 기본 CLI를 선택하고 입력을 유지한�
     target: { value: "작성 중" },
   });
   act(() => useAppStore.setState({ clis: [makeCli()] }));
-  expect((screen.getByLabelText("AI 도구") as HTMLSelectElement).value).toBe(
-    "codex",
-  );
+  expect(
+    (screen.getByLabelText("AI 에이전트") as HTMLSelectElement).value,
+  ).toBe("codex");
   expect((screen.getByLabelText("작업 이름") as HTMLInputElement).value).toBe(
     "작성 중",
   );

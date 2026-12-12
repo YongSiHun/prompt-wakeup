@@ -3,7 +3,10 @@ pub(crate) mod windows;
 
 #[cfg(unix)]
 use crate::storage::err;
-use crate::{models::ScheduleInput, storage::Result};
+use crate::{
+    models::{ScheduleInput, ScheduleTarget},
+    storage::Result,
+};
 use chrono::{LocalResult, NaiveDateTime, TimeZone, Utc};
 use std::path::{Path, PathBuf};
 
@@ -18,7 +21,7 @@ impl SecurityValidator {
         let path = Path::new(path);
         require(
             path.is_absolute() && path.is_file(),
-            "실행 파일을 찾을 수 없습니다. 설치한 AI 도구의 파일을 다시 선택하세요.",
+            "실행 파일을 찾을 수 없습니다. 설치한 AI 에이전트의 파일을 다시 선택하세요.",
         )?;
         executable_permission(path)?;
         Ok(path.to_path_buf())
@@ -26,8 +29,17 @@ impl SecurityValidator {
     // 검증 · 예약 입력
     pub fn input(input: &ScheduleInput, future: bool) -> Result<()> {
         validate_content(input)?;
-        validate_directory(input)?;
-        crate::ai_cli::validate_identity(input.cli, &input.cli_path)?;
+        match &input.target {
+            ScheduleTarget::Cli {
+                cli,
+                cli_path,
+                working_directory,
+            } => {
+                validate_directory(working_directory, cli_path)?;
+                crate::ai_cli::validate_identity(*cli, cli_path)?;
+            }
+            ScheduleTarget::Desktop { desktop } => crate::desktop_app::validate(&desktop.app)?,
+        }
         require(
             !future || input.scheduled_at > Utc::now(),
             "지금보다 늦은 시간으로 예약하세요.",
@@ -59,27 +71,26 @@ fn validate_content(input: &ScheduleInput) -> Result<()> {
     )
 }
 // 검증 · 작업 폴더
-fn validate_directory(input: &ScheduleInput) -> Result<()> {
-    let path = Path::new(&input.working_directory);
+fn validate_directory(directory: &str, cli_path: &str) -> Result<()> {
+    let path = Path::new(directory);
     require(
         path.is_absolute() && path.is_dir(),
         "작업 폴더를 찾을 수 없습니다. 폴더를 다시 선택하세요.",
     )?;
-    validate_batch_directory(input)
+    validate_batch_directory(directory, cli_path)
 }
 #[cfg(windows)]
 // OS · batch UNC 경로 차단
-fn validate_batch_directory(input: &ScheduleInput) -> Result<()> {
-    let unc =
-        input.working_directory.starts_with("\\\\") || input.working_directory.starts_with("//");
+fn validate_batch_directory(directory: &str, cli_path: &str) -> Result<()> {
+    let unc = directory.starts_with("\\\\") || directory.starts_with("//");
     require(
-        !(is_batch(&input.cli_path) && unc),
-        "이 AI 도구를 사용하려면 이 컴퓨터에 있는 작업 폴더를 선택하세요.",
+        !(is_batch(cli_path) && unc),
+        "이 AI 에이전트를 사용하려면 이 컴퓨터에 있는 작업 폴더를 선택하세요.",
     )
 }
 #[cfg(not(windows))]
 // OS · batch UNC 경로 차단
-fn validate_batch_directory(_: &ScheduleInput) -> Result<()> {
+fn validate_batch_directory(_: &str, _: &str) -> Result<()> {
     Ok(())
 }
 #[cfg(unix)]

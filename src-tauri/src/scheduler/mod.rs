@@ -1,3 +1,4 @@
+mod desktop_connections;
 mod poll;
 mod queries;
 mod reconciliation;
@@ -21,7 +22,7 @@ use std::sync::{
     Arc, Mutex, MutexGuard,
 };
 
-type JobLaunch = dyn Fn(&str) -> Result<()> + Send + Sync;
+type JobLaunch = dyn Fn(&str, bool) -> Result<()> + Send + Sync;
 pub struct SchedulerManager {
     repository: StorageRepository,
     state: Mutex<Snapshot>,
@@ -146,8 +147,9 @@ impl SchedulerManager {
             return Ok(false);
         };
         // Starting a process outside the lock lets the scheduler observe quick completions.
+        let desktop_input = matches!(schedule.input.target, ScheduleTarget::Desktop { .. });
         let result = ExecutionService::prepare(&self.repository, &schedule, &execution_id)
-            .and_then(|_| (self.job_launcher)(&execution_id));
+            .and_then(|_| (self.job_launcher)(&execution_id, desktop_input));
         self.finish_launch(id, &execution_id, &result)?;
         result.map(|()| true)
     }

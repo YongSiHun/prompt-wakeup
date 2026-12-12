@@ -7,6 +7,7 @@ const labels: Record<BadgeStatus, string> = {
   launching: "시작 중",
   launched: "실행 중",
   completed: "완료",
+  input_sent: "입력 전달",
   failed: "실패",
   canceled: "취소됨",
   missed: "예약 놓침",

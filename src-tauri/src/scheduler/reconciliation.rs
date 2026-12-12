@@ -38,17 +38,47 @@ fn read_result(
 // 상태 · 실제 종료 결과 반영
 fn completed(original: &ExecutionRecord, result: RunResult) -> ExecutionRecord {
     let mut execution = original.clone();
-    let success = result.exit_code == Some(0) && result.error.is_none();
-    execution.status = if success {
-        ExecutionStatus::Completed
-    } else {
-        ExecutionStatus::Failed
+    execution.status = match (result.error.is_none(), &original.target) {
+        (true, TargetLabel::Desktop { .. }) if result.desktop_input_sent => {
+            ExecutionStatus::InputSent
+        }
+        (true, TargetLabel::Cli { .. }) if result.exit_code == Some(0) => {
+            ExecutionStatus::Completed
+        }
+        _ => ExecutionStatus::Failed,
     };
     execution.exit_code = result.exit_code;
     execution.ended_at = Some(result.ended_at);
     execution.error = result.error;
     execution
 }
+#[cfg(test)]
+#[test]
+fn desktop_delivery_has_its_own_terminal_status() {
+    let directory = tempfile::tempdir().unwrap();
+    let schedule = Schedule {
+        id: "schedule".into(),
+        input: crate::test_support::input(directory.path()),
+        status: ScheduleStatus::Pending,
+    };
+    let mut execution = ExecutionRecord::new(&schedule);
+    execution.target = TargetLabel::Desktop {
+        desktop_name: "테스트 앱".into(),
+    };
+    let result = RunResult {
+        execution_id: execution.id.clone(),
+        ended_at: Utc::now(),
+        exit_code: None,
+        error: None,
+        desktop_input_sent: true,
+    };
+    let execution = completed(&execution, result);
+    assert_eq!(execution.status, ExecutionStatus::InputSent);
+    assert_eq!(execution.schedule_status(), ScheduleStatus::Completed);
+    assert_eq!(execution.exit_code, None);
+    assert!(!execution.active());
+}
+
 // 상태 · 추적 실패 기록
 fn unknown(original: &ExecutionRecord, now: DateTime<Utc>, error: String) -> ExecutionRecord {
     let mut execution = original.clone();

@@ -9,7 +9,9 @@ impl ScheduleService {
     // 검증 · 입력 정책
     pub fn validate(input: &ScheduleInput) -> Result<()> {
         SecurityValidator::input(input, true)?;
-        crate::ai_cli::version(&input.cli_path)?;
+        if let ScheduleTarget::Cli { cli_path, .. } = &input.target {
+            crate::ai_cli::version(cli_path)?;
+        }
         Ok(())
     }
     // 상태 · ID별 예약 저장

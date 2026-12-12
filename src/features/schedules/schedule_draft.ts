@@ -2,15 +2,22 @@ import type {
   Schedule,
   Settings,
   CliInfo,
-  CliKind,
+  AgentValue,
+  DesktopConnection,
   ScheduleInput,
 } from "../../types";
 import { localInput, utcFromLocal } from "../../lib/time";
 import { availableClis } from "../ai_clis/cli_service";
+import {
+  defaultAgent,
+  desktopValue,
+  isDesktopValue,
+} from "../desktop_apps/desktop_agents";
 
 export interface ScheduleDraft {
   name: string;
-  cli: CliKind | "";
+  agent: AgentValue;
+  savedDesktop: DesktopConnection | null;
   cliPath: string;
   directory: string;
   prompt: string;
@@ -23,18 +30,31 @@ export function initialDraft(
   settings: Settings,
 ): ScheduleDraft {
   if (schedule) {
+    const target =
+      "desktop" in schedule
+        ? {
+            agent: desktopValue(schedule.desktop.id),
+            savedDesktop: schedule.desktop,
+            cliPath: "",
+            directory: settings.default_directory,
+          }
+        : {
+            agent: schedule.cli,
+            savedDesktop: null,
+            cliPath: schedule.cli_path,
+            directory: schedule.working_directory,
+          };
     return {
+      ...target,
       name: schedule.name,
-      cli: schedule.cli,
-      cliPath: schedule.cli_path,
-      directory: schedule.working_directory,
       prompt: schedule.prompt,
       time: localInput(new Date(schedule.scheduled_at)),
     };
   }
   return {
     name: "새 예약 작업",
-    cli: settings.default_cli ?? "",
+    agent: defaultAgent(settings),
+    savedDesktop: null,
     cliPath: "",
     directory: settings.default_directory,
     prompt: "",
@@ -44,32 +64,48 @@ export function initialDraft(
 
 // CLI · 예약에 사용할 실행 파일 경로
 export function selectedCliPath(draft: ScheduleDraft, clis: CliInfo[]): string {
+  if (isDesktopValue(draft.agent)) return "";
   return (
     draft.cliPath ||
-    availableClis(clis).find((cli) => cli.kind === draft.cli)
+    availableClis(clis).find((cli) => cli.kind === draft.agent)
       ?.executable_path ||
     ""
   );
+}
+
+export function selectedDesktop(
+  draft: ScheduleDraft,
+  apps: DesktopConnection[],
+) {
+  return (
+    draft.savedDesktop ??
+    apps.find((app) => desktopValue(app.id) === draft.agent)
+  );
+}
+
+function cliTarget(draft: ScheduleDraft, clis: CliInfo[]) {
+  const cli = draft.agent;
+  if (!cli || isDesktopValue(cli)) throw new Error("AI 에이전트를 선택하세요.");
+  const path = selectedCliPath(draft, clis);
+  if (!path) throw new Error("사용할 AI 에이전트를 연결하세요.");
+  return { cli, cli_path: path, working_directory: draft.directory };
 }
 
 // 검증 · 예약 입력을 저장 형식으로 변환
 export function buildInput(
   draft: ScheduleDraft,
   clis: CliInfo[],
+  desktop: DesktopConnection | undefined,
 ): ScheduleInput {
   const name = draft.name.trim();
   if (!name) throw new Error("작업 이름을 입력하세요.");
-  if (!draft.cli) throw new Error("AI 도구를 선택하세요.");
-  const path = selectedCliPath(draft, clis);
-  if (!path) throw new Error("사용할 AI 도구를 연결하세요.");
+  const target = desktop ? { desktop } : cliTarget(draft, clis);
   validatePrompt(draft.prompt);
 
   const time = normalizeTime(draft.time);
   return {
     name,
-    cli: draft.cli,
-    cli_path: path,
-    working_directory: draft.directory,
+    ...target,
     prompt: draft.prompt,
     scheduled_at: utcFromLocal(time),
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,

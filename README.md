@@ -2,11 +2,11 @@
 
 AI에게 맡길 일을 원하는 시간에 실행하는 Windows와 macOS용 앱입니다. [MIT 라이선스](LICENSE)
 
-- Codex, Claude Code, Gemini CLI를 연결하고 작업을 예약하세요.
-- 실행 기록에서 AI에게 보낸 요청과 결과를 확인하세요. 전체 결과는 파일로 열 수 있습니다.
+- Codex, Claude, Gemini 등 데스크톱 앱과 CLI 에이전트로 작업을 예약하세요.
+- 실행 기록에서 보낸 요청과 실행 상태를 확인하세요. CLI 결과는 파일로 열 수 있습니다.
 - **창만 닫기**를 선택하면 예약한 시간에 작업을 실행합니다.
 
-**설정 → AI 도구 연결**에서 설치된 도구를 찾으세요. Codex 앱에 함께 설치된 `codex` 또는 `codex.exe` 파일은 **직접 연결**에서 선택할 수 있습니다.
+설정에서 설치된 에이전트를 찾거나 다른 앱을 추가하세요. 로그인이 필요한 데스크톱 앱은 미리 로그인해 두세요.
 
 ![PromptWakeup 소개](docs/captures/01-hook.png)
 ![PromptWakeup 사용 방법](docs/captures/02-how-to.png)
@@ -25,7 +25,7 @@ AI에게 맡길 일을 원하는 시간에 실행하는 Windows와 macOS용 앱�
 
 - 화면 계층은 React 컴포넌트와 입력·조회 훅을 담당합니다.
 - 서비스 계층은 Zustand의 작업 흐름과 Rust의 예약·실행·설정 로직을 담당합니다.
-- 데이터 접근 계층은 Tauri IPC 어댑터와 Rust의 JSON 저장소·CLI 프로세스 어댑터를 담당합니다.
+- 데이터 접근 계층은 Tauri IPC 어댑터와 Rust의 JSON 저장소·에이전트 실행 어댑터를 담당합니다.
 
 ## Dev
 

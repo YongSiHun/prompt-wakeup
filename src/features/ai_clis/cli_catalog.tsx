@@ -14,13 +14,13 @@ export function CliCatalog() {
   return (
     <section className="panel" aria-labelledby="cli-heading">
       <header className="panel-heading">
-        <h2 id="cli-heading">AI 도구 연결</h2>
+        <h2 id="cli-heading">CLI 에이전트</h2>
         <button
           type="button"
           disabled={detecting}
           onClick={() => void detect()}
         >
-          {detecting ? "AI 도구 찾는 중…" : "설치된 AI 도구 찾기"}
+          {detecting ? "CLI 에이전트 찾는 중…" : "설치된 CLI 에이전트 찾기"}
         </button>
       </header>
       {detectionError && (

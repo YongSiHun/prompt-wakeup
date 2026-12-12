@@ -3,13 +3,27 @@ import { DirectoryField } from "../../components/directory_field";
 import { Modal, ModalCancelButton } from "../../components/modal";
 import { useOperation } from "../../hooks/use_operation";
 import { useAppStore } from "../../stores/app_store";
-import type { Schedule } from "../../types";
+import type {
+  AgentValue,
+  CliKind,
+  DesktopConnection,
+  Schedule,
+} from "../../types";
 import { CliEditor } from "../ai_clis/cli_editor";
-import { CliSelect } from "../ai_clis/cli_select";
+import { AgentSelect } from "../ai_clis/cli_select";
+import { cliLabels } from "../ai_clis/cli_service";
+import {
+  desktopValue,
+  isDesktopValue,
+  useDesktopAgents,
+} from "../desktop_apps/desktop_agents";
+import { DesktopEditor } from "../desktop_apps/desktop_editor";
+import { DesktopReadiness } from "../desktop_apps/desktop_readiness";
 import {
   buildInput,
   initialDraft,
   selectedCliPath,
+  selectedDesktop,
   type ScheduleDraft,
 } from "./schedule_draft";
 import { ScheduleTimeField } from "./schedule_time_field";
@@ -23,15 +37,22 @@ export function ScheduleForm({
   onClose: () => void;
 }) {
   const clis = useAppStore((state) => state.clis);
-  const detecting = useAppStore((state) => state.detecting);
+  const scanning = useAppStore(
+    (state) => state.detecting || state.scanningApps,
+  );
   const { busy, error, run, clearError } = useOperation();
-  const [editingCli, setEditingCli] = useState(false);
+  const [editor, setEditor] = useState<
+    "cli" | "desktop-new" | "desktop-edit" | null
+  >(null);
+  const apps = useDesktopAgents();
   const [initial] = useState(() =>
     initialDraft(schedule, useAppStore.getState().data!.settings),
   );
   const [draft, setDraft] = useState(initial);
   const cliPath = selectedCliPath(draft, clis);
-  const selectedCli = cliPath ? draft.cli : "";
+  const desktop = selectedDesktop(draft, apps);
+  const selected = availableAgent(draft.agent, desktop, cliPath);
+  const cli = cliKind(draft.agent);
   const dirty = (Object.keys(initial) as (keyof ScheduleDraft)[]).some(
     (key) => initial[key] !== draft[key],
   );
@@ -49,7 +70,7 @@ export function ScheduleForm({
   function submit(event: FormEvent) {
     event.preventDefault();
     void run(async () => {
-      const input = buildInput(draft, clis);
+      const input = buildInput(draft, clis, desktop);
       await useAppStore.getState().saveSchedule(schedule?.id ?? null, input);
       onClose();
     });
@@ -64,7 +85,7 @@ export function ScheduleForm({
       onClose={onClose}
     >
       <form onSubmit={submit}>
-        <fieldset className="form-fields" disabled={busy || editingCli}>
+        <fieldset className="form-fields" disabled={busy || Boolean(editor)}>
           <label>
             작업 이름
             <input
@@ -75,36 +96,52 @@ export function ScheduleForm({
               onChange={(event) => update("name", event.target.value)}
             />
           </label>
-          <div className="cli-field">
-            <label>
-              AI 도구
-              <CliSelect
-                required
-                clis={clis}
-                value={selectedCli}
-                allowSaved={Boolean(draft.cliPath)}
-                emptyLabel={detecting ? "AI 도구 찾는 중…" : undefined}
-                onChange={(cli) => {
-                  clearError();
-                  setDraft((current) => ({ ...current, cli, cliPath: "" }));
-                }}
-              />
-            </label>
-            <button type="button" onClick={() => setEditingCli(true)}>
-              {selectedCli ? "연결 변경" : "직접 연결"}
+          <label>
+            AI 에이전트
+            <AgentSelect
+              required
+              apps={apps}
+              clis={clis}
+              value={selected}
+              savedName={savedAgentName(desktop?.name, draft.cliPath, cli)}
+              emptyLabel={scanning ? "설치된 에이전트 찾는 중…" : undefined}
+              onChange={(agent: AgentValue) => {
+                clearError();
+                setDraft((current) => ({
+                  ...current,
+                  agent,
+                  cliPath: "",
+                  savedDesktop: null,
+                }));
+              }}
+            />
+          </label>
+          <div className="actions">
+            <button type="button" onClick={() => setEditor("desktop-new")}>
+              데스크톱 앱 추가
             </button>
-            {cliPath && (
-              <code className="field-path" title={cliPath}>
-                {cliPath}
-              </code>
-            )}
+            <button
+              type="button"
+              onClick={() => setEditor(desktop ? "desktop-edit" : "cli")}
+            >
+              {agentSettingsLabel(Boolean(desktop), Boolean(cliPath))}
+            </button>
           </div>
-          <DirectoryField
-            label="작업 폴더"
-            required
-            value={draft.directory}
-            onChange={(path) => update("directory", path)}
-          />
+          {desktop ? (
+            <DesktopReadiness key={desktop.id} app={desktop} />
+          ) : (
+            <DirectoryField
+              label="작업 폴더"
+              required
+              value={draft.directory}
+              onChange={(path) => update("directory", path)}
+            />
+          )}
+          {cliPath && (
+            <code className="field-path" title={cliPath}>
+              {cliPath}
+            </code>
+          )}
           <label>
             요청 내용
             <textarea
@@ -136,20 +173,88 @@ export function ScheduleForm({
           </button>
         </footer>
       </form>
-      {editingCli && (
-        <CliEditor
-          kind={draft.cli || undefined}
-          path={cliPath}
-          onClose={() => setEditingCli(false)}
-          onSaved={(cli) =>
-            setDraft((current) => ({
-              ...current,
-              cli: cli.kind,
-              cliPath: cli.executable_path,
-            }))
-          }
-        />
-      )}
+      <ConnectionEditor
+        editor={editor}
+        cli={cli}
+        cliPath={cliPath}
+        desktop={desktop}
+        onClose={() => setEditor(null)}
+        onSaved={(target) => {
+          clearError();
+          setDraft((current) => ({ ...current, ...target }));
+        }}
+      />
     </Modal>
   );
+}
+
+function ConnectionEditor({
+  editor,
+  cli,
+  cliPath,
+  desktop,
+  onClose,
+  onSaved,
+}: {
+  editor: "cli" | "desktop-new" | "desktop-edit" | null;
+  cli: CliKind | "";
+  cliPath: string;
+  desktop?: DesktopConnection;
+  onClose: () => void;
+  onSaved: (
+    target: Pick<ScheduleDraft, "agent" | "cliPath" | "savedDesktop">,
+  ) => void;
+}) {
+  if (!editor) return null;
+  if (editor === "cli") {
+    return (
+      <CliEditor
+        kind={cli || undefined}
+        path={cliPath}
+        onClose={onClose}
+        onSaved={(connection) =>
+          onSaved({
+            agent: connection.kind,
+            cliPath: connection.executable_path,
+            savedDesktop: null,
+          })
+        }
+      />
+    );
+  }
+  return (
+    <DesktopEditor
+      app={editor === "desktop-edit" ? desktop : undefined}
+      onClose={onClose}
+      onSaved={(app) =>
+        onSaved({ agent: desktopValue(app.id), cliPath: "", savedDesktop: app })
+      }
+    />
+  );
+}
+
+function availableAgent(
+  agent: AgentValue,
+  app: DesktopConnection | undefined,
+  cliPath: string,
+) {
+  return app || cliPath ? agent : "";
+}
+
+function cliKind(agent: AgentValue) {
+  return isDesktopValue(agent) ? "" : agent;
+}
+
+function agentSettingsLabel(desktop: boolean, connectedCli: boolean) {
+  if (desktop) return "입력 설정";
+  return connectedCli ? "CLI 연결 변경" : "CLI 연결";
+}
+
+function savedAgentName(
+  desktop: string | undefined,
+  cliPath: string,
+  cli: CliKind | "",
+) {
+  if (desktop) return desktop;
+  return cliPath && cli ? cliLabels[cli] : undefined;
 }

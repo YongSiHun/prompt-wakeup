@@ -104,6 +104,7 @@ fn result_sets_completion_only_after_cli_zero() {
     let result = RunResult {
         execution_id: id.clone(),
         ended_at: Utc::now(),
+        desktop_input_sent: false,
         exit_code: Some(0),
         error: None,
     };
@@ -127,7 +128,7 @@ fn simultaneous_due_jobs_launch_once_each() {
     let (directory, mut manager) = setup();
     let launches = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let count = launches.clone();
-    Arc::get_mut(&mut manager).unwrap().job_launcher = Arc::new(move |_| {
+    Arc::get_mut(&mut manager).unwrap().job_launcher = Arc::new(move |_, _| {
         count.fetch_add(1, Ordering::SeqCst);
         Ok(())
     });
@@ -149,6 +150,61 @@ fn simultaneous_due_jobs_launch_once_each() {
     assert_eq!(launches.load(Ordering::SeqCst), 2);
     assert_eq!(manager.snapshot().unwrap().executions.len(), 2);
 }
+#[cfg(any(windows, target_os = "macos"))]
+#[test]
+fn desktop_schedule_keeps_its_target_after_connection_is_removed() {
+    let (directory, mut manager) = setup();
+    Arc::get_mut(&mut manager).unwrap().job_launcher = Arc::new(|_, foreground| {
+        assert!(foreground);
+        Ok(())
+    });
+    let connection = manager
+        .save_desktop_app(None, desktop_fixture(directory.path()))
+        .unwrap();
+    let mut scheduled = input(directory.path());
+    scheduled.target = ScheduleTarget::Desktop {
+        desktop: connection.clone(),
+    };
+    manager.upsert(None, scheduled).unwrap();
+    let id = manager.snapshot().unwrap().schedules[0].id.clone();
+
+    manager.remove_desktop_app(&connection.id).unwrap();
+    let saved = manager.schedule_details(&id).unwrap();
+    assert_eq!(
+        saved.input.target.label(),
+        TargetLabel::Desktop {
+            desktop_name: connection.app.name
+        }
+    );
+    manager.action(id, "run").unwrap();
+    assert_eq!(manager.snapshot().unwrap().executions.len(), 1);
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+fn desktop_fixture(directory: &std::path::Path) -> DesktopApp {
+    #[cfg(windows)]
+    let path = {
+        let path = directory.join("Fixture.exe");
+        std::fs::write(&path, "").unwrap();
+        path
+    };
+    #[cfg(target_os = "macos")]
+    let path = {
+        let path = directory.join("Fixture.app");
+        let contents = path.join("Contents");
+        std::fs::create_dir_all(&contents).unwrap();
+        std::fs::write(contents.join("Info.plist"), "").unwrap();
+        path
+    };
+    DesktopApp {
+        name: "테스트 앱".into(),
+        path: path.to_str().unwrap().into(),
+        window_title: "".into(),
+        prepare_shortcut: "".into(),
+        send_shortcut: "Enter".into(),
+    }
+}
+
 #[test]
 // 테스트 · changed future time cannot launch from stale due list
 fn changed_future_time_cannot_launch_from_stale_due_list() {
@@ -333,7 +389,7 @@ fn worker_startup_can_observe_state_and_cannot_overwrite_completion() {
     let (directory, mut manager) = setup();
     let owner = Arc::new(Mutex::new(std::sync::Weak::<SchedulerManager>::new()));
     let observer = owner.clone();
-    Arc::get_mut(&mut manager).unwrap().job_launcher = Arc::new(move |id| {
+    Arc::get_mut(&mut manager).unwrap().job_launcher = Arc::new(move |id, _| {
         let manager = observer.lock().unwrap().upgrade().unwrap();
         assert!(
             manager.state.try_lock().is_ok(),
@@ -342,6 +398,7 @@ fn worker_startup_can_observe_state_and_cannot_overwrite_completion() {
         let result = RunResult {
             execution_id: id.into(),
             ended_at: Utc::now(),
+            desktop_input_sent: false,
             exit_code: Some(0),
             error: None,
         };

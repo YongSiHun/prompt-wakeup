@@ -19,6 +19,12 @@ GitHub Actions에서 **1. Build Windows** 또는 **2. Build macOS → Run workfl
 
 현재 빌드·실행 검증 범위는 [검증 현황](verification.md)을 확인하세요.
 
+## 데스크톱 에이전트
+
+- Windows는 시작 메뉴 앱과 직접 선택한 `.exe`를, macOS는 응용 프로그램 폴더와 직접 선택한 `.app`을 지원합니다. Gemini 같은 웹 서비스는 앱으로 설치한 뒤 선택할 수 있습니다. [Chrome에서 웹 앱 설치](https://support.google.com/chrome/answer/9658361?hl=ko)
+- 예약 전 대상 앱에 로그인하고 원하는 대화나 작업 화면을 준비하세요. 예약 시 화면 잠금이 풀려 있어야 합니다. macOS에서는 **시스템 설정 → 개인정보 보호 및 보안 → 손쉬운 사용**에서 PromptWakeup을 허용하세요. [Apple 손쉬운 사용 권한 안내](https://support.apple.com/ko-kr/guide/mac-help/mh43185/mac)
+- 연결의 **입력 설정**에서 앱의 새 대화 단축키와 전송 키를 지정할 수 있습니다. 실행 기록의 **입력 전달**은 대상 앱으로 요청을 보냈다는 상태입니다. 응답은 해당 앱에서 확인합니다.
+
 ## CLI 탐색과 macOS 권한
 
 - CLI 경로는 사용자가 저장한 경로를 우선합니다. 자동 탐색은 PATH와 일반 설치 경로를 사용합니다. Homebrew 경로는 Apple Silicon과 Intel 모두 후보에 포함하며 필수 설치 위치가 아닙니다.

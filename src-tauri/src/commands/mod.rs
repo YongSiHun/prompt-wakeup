@@ -1,5 +1,6 @@
 pub mod app;
 pub mod clis;
+pub mod desktop_apps;
 pub mod executions;
 pub mod schedules;
 pub mod settings;

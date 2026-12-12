@@ -46,7 +46,9 @@ it("재탐색 버튼이 탐색을 요청한다", () => {
   const detect = vi.fn();
   useAppStore.setState({ detect });
   render(<CliCatalog />);
-  fireEvent.click(screen.getByRole("button", { name: "설치된 AI 도구 찾기" }));
+  fireEvent.click(
+    screen.getByRole("button", { name: "설치된 CLI 에이전트 찾기" }),
+  );
   expect(detect).toHaveBeenCalledOnce();
 });
 
@@ -72,7 +74,7 @@ it("확인에 실패한 경로와 수정 동작을 해당 CLI에 표시한다", 
 it("경로 검증 실패는 편집 창에 표시한다", async () => {
   vi.mocked(invoke).mockRejectedValue("버전을 확인하지 못했습니다.");
   render(<CliCatalog />);
-  fireEvent.click(screen.getByRole("button", { name: "Codex 직접 연결" }));
+  fireEvent.click(screen.getByRole("button", { name: "Codex CLI 직접 연결" }));
   fireEvent.change(screen.getByLabelText("파일 위치"), {
     target: { value: "C:/tools/codex.exe" },
   });

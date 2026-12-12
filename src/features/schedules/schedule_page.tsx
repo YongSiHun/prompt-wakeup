@@ -7,7 +7,7 @@ import { formatTime } from "../../lib/time";
 import { tasks } from "../../services/tasks";
 import { useAppStore } from "../../stores/app_store";
 import type { ScheduleSummary } from "../../types";
-import { cliLabels } from "../ai_clis/cli_service";
+import { agentName } from "../ai_clis/cli_service";
 import { ScheduleCard } from "./schedule_card";
 import { ScheduleForm } from "./schedule_form";
 
@@ -111,7 +111,7 @@ function PastSchedules({ schedules }: { schedules: ScheduleSummary[] }) {
                   <div>
                     <h3>{schedule.name}</h3>
                     <p className="hint">
-                      {cliLabels[schedule.cli]} ·{" "}
+                      {agentName(schedule)} ·{" "}
                       <time dateTime={schedule.scheduled_at}>
                         {formatTime(schedule.scheduled_at)}
                       </time>

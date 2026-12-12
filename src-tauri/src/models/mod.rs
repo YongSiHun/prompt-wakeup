@@ -26,6 +26,7 @@ pub enum ExecutionStatus {
     Launching,
     Launched,
     Completed,
+    InputSent,
     Failed,
     Unknown,
     TrackingUnavailable,
@@ -51,11 +52,59 @@ impl CliKind {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct DesktopApp {
+    pub name: String,
+    pub path: String,
+    #[serde(default)]
+    pub window_title: String,
+    #[serde(default)]
+    pub prepare_shortcut: String,
+    pub send_shortcut: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct DesktopConnection {
+    pub id: String,
+    #[serde(flatten)]
+    pub app: DesktopApp,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(untagged)]
+pub enum ScheduleTarget {
+    Desktop {
+        desktop: DesktopConnection,
+    },
+    Cli {
+        cli: CliKind,
+        cli_path: String,
+        working_directory: String,
+    },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(untagged)]
+pub enum TargetLabel {
+    Desktop { desktop_name: String },
+    Cli { cli: CliKind },
+}
+
+impl ScheduleTarget {
+    pub fn label(&self) -> TargetLabel {
+        match self {
+            Self::Desktop { desktop } => TargetLabel::Desktop {
+                desktop_name: desktop.app.name.clone(),
+            },
+            Self::Cli { cli, .. } => TargetLabel::Cli { cli: *cli },
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ScheduleInput {
     pub name: String,
-    pub cli: CliKind,
-    pub cli_path: String,
-    pub working_directory: String,
+    #[serde(flatten)]
+    pub target: ScheduleTarget,
     // A scheduled prompt can be shared by state copies and its execution record.
     pub prompt: Arc<str>,
     pub scheduled_at: DateTime<Utc>,
@@ -84,7 +133,8 @@ pub struct ExecutionRecord {
     pub id: String,
     pub schedule_id: String,
     pub name: String,
-    pub cli: CliKind,
+    #[serde(flatten)]
+    pub target: TargetLabel,
     pub started_at: DateTime<Utc>,
     pub ended_at: Option<DateTime<Utc>>,
     pub status: ExecutionStatus,
@@ -98,7 +148,7 @@ impl ExecutionRecord {
             id: uuid::Uuid::new_v4().to_string(),
             schedule_id: schedule.id.clone(),
             name: schedule.input.name.clone(),
-            cli: schedule.input.cli,
+            target: schedule.input.target.label(),
             prompt: Some(schedule.input.prompt.clone()),
             started_at: Utc::now(),
             ended_at: None,
@@ -118,7 +168,7 @@ impl ExecutionRecord {
     // 변환 · 실행→예약 상태
     pub fn schedule_status(&self) -> ScheduleStatus {
         match self.status {
-            ExecutionStatus::Completed => ScheduleStatus::Completed,
+            ExecutionStatus::Completed | ExecutionStatus::InputSent => ScheduleStatus::Completed,
             ExecutionStatus::Launching => ScheduleStatus::Launching,
             ExecutionStatus::Launched => ScheduleStatus::Launched,
             _ => ScheduleStatus::Failed,
@@ -136,7 +186,9 @@ impl ExecutionRecord {
 #[serde(default)]
 pub struct Settings {
     pub custom_cli_paths: BTreeMap<String, String>,
+    pub desktop_apps: Vec<DesktopConnection>,
     pub default_cli: Option<CliKind>,
+    pub default_desktop_app: Option<String>,
     pub default_directory: String,
     pub theme: String,
     pub retention_days: u32,
@@ -146,7 +198,9 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             custom_cli_paths: BTreeMap::new(),
+            desktop_apps: Vec::new(),
             default_cli: None,
+            default_desktop_app: None,
             default_directory: dirs::home_dir()
                 .unwrap_or_default()
                 .to_string_lossy()
@@ -182,4 +236,6 @@ pub struct RunResult {
     pub ended_at: DateTime<Utc>,
     pub exit_code: Option<i32>,
     pub error: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub desktop_input_sent: bool,
 }

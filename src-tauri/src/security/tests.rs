@@ -25,7 +25,10 @@ fn invalid_path_and_empty_prompt_rejected() {
     input.prompt = " ".into();
     assert!(SecurityValidator::input(&input, true).is_err());
     input.prompt = "ok".into();
-    input.cli_path = "relative/codex".into();
+    let ScheduleTarget::Cli { cli_path, .. } = &mut input.target else {
+        unreachable!()
+    };
+    *cli_path = "relative/codex".into();
     assert!(SecurityValidator::input(&input, true).is_err());
 }
 
@@ -35,9 +38,10 @@ fn invalid_path_and_empty_prompt_rejected() {
 fn cli_requires_unix_execute_permission() {
     use std::os::unix::fs::PermissionsExt;
     let directory = tempfile::tempdir().unwrap();
-    let input = input(directory.path());
-    std::fs::set_permissions(&input.cli_path, std::fs::Permissions::from_mode(0o600)).unwrap();
-    assert!(SecurityValidator::executable(&input.cli_path).is_err());
-    std::fs::set_permissions(&input.cli_path, std::fs::Permissions::from_mode(0o700)).unwrap();
-    assert!(SecurityValidator::executable(&input.cli_path).is_ok());
+    input(directory.path());
+    let path = crate::test_support::cli_path(directory.path());
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+    assert!(SecurityValidator::executable(path.to_str().unwrap()).is_err());
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700)).unwrap();
+    assert!(SecurityValidator::executable(path.to_str().unwrap()).is_ok());
 }

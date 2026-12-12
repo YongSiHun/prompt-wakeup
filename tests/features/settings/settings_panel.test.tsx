@@ -20,7 +20,7 @@ it("테마를 변경해도 아직 탐지되지 않은 기본 CLI를 보존한다
     clis: [makeCli()],
   });
   render(<SettingsPanel />);
-  const select = screen.getByLabelText("기본 AI 도구") as HTMLSelectElement;
+  const select = screen.getByLabelText("기본 AI 에이전트") as HTMLSelectElement;
   expect(select.value).toBe("claude");
   expect(
     screen.getByRole("option", { name: "Claude Code · 저장된 선택" }),
@@ -44,6 +44,6 @@ it("기본값을 비운 설정은 사용 가능한 CLI만 선택할 수 있다",
   });
   render(<SettingsPanel />);
   expect(
-    (screen.getByLabelText("기본 AI 도구") as HTMLSelectElement).options,
+    (screen.getByLabelText("기본 AI 에이전트") as HTMLSelectElement).options,
   ).toHaveLength(1);
 });

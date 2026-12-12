@@ -188,20 +188,20 @@ fn detection_failure(kind: CliKind) -> CliInfo {
         executable_path: String::new(),
         available: false,
         version: None,
-        validation_error: Some("AI 도구 찾기가 중단됐습니다. 다시 찾아 주세요.".into()),
+        validation_error: Some("CLI 에이전트 찾기가 중단됐습니다. 다시 찾아 주세요.".into()),
     }
 }
 // CLI · 종류별 실행 인자 구성
-pub fn plan(input: &ScheduleInput) -> LaunchPlan {
-    let arguments = match input.cli {
+pub fn plan(cli: CliKind, path: &str, directory: &str) -> LaunchPlan {
+    let arguments = match cli {
         CliKind::Codex => vec!["exec".into(), "-".into()],
         CliKind::Claude => vec!["-p".into()],
         CliKind::Gemini => vec!["-p".into(), "Execute the task supplied on stdin".into()],
     };
     LaunchPlan {
-        executable: input.cli_path.clone(),
+        executable: path.to_owned(),
         arguments,
-        working_directory: input.working_directory.clone(),
+        working_directory: directory.to_owned(),
     }
 }
 

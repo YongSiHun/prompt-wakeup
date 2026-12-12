@@ -22,7 +22,10 @@ it("예약·실행 결과·설정 화면을 전환한다", () => {
     screen.getByRole("heading", { name: "실행 기록" }),
   );
   fireEvent.click(screen.getByRole("button", { name: "설정" }));
-  expect(screen.getByRole("heading", { name: "AI 도구 연결" })).toBeTruthy();
+  expect(
+    screen.getByRole("heading", { name: "데스크톱 에이전트" }),
+  ).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "CLI 에이전트" })).toBeTruthy();
   expect(screen.queryByRole("heading", { name: "알림 및 권한" })).toBeNull();
   expect(screen.queryByLabelText("시스템 알림 사용")).toBeNull();
 });

@@ -25,13 +25,15 @@ export function CliEditor({
   const browse = useOperation();
   const busy = save.busy || browse.busy;
   const error = save.error ?? browse.error;
-  const title = initialKind ? cliLabels[initialKind] + " 연결" : "AI 도구 연결";
+  const title = initialKind
+    ? cliLabels[initialKind] + " 연결"
+    : "CLI 에이전트 연결";
 
   // OS · 실행 파일 선택 결과 반영
   function chooseFile() {
     save.clearError();
     return browse.run(async () => {
-      const selected = await tasks.chooseExecutable("AI 도구 실행 파일 선택");
+      const selected = await tasks.chooseExecutable("CLI 실행 파일 선택");
       if (typeof selected === "string") setPath(selected);
     });
   }
@@ -41,7 +43,7 @@ export function CliEditor({
     event.preventDefault();
     browse.clearError();
     void save.run(async () => {
-      if (!kind) throw new Error("연결할 AI 도구를 선택하세요.");
+      if (!kind) throw new Error("연결할 CLI 에이전트를 선택하세요.");
       if (!path.trim()) throw new Error("연결할 파일을 선택하세요.");
       const cli = await useAppStore.getState().registerCli(kind, path);
       onSaved?.(cli);
@@ -60,7 +62,7 @@ export function CliEditor({
         <fieldset className="form-fields" disabled={busy}>
           {!initialKind && (
             <label>
-              AI 도구
+              AI 에이전트
               <select
                 required
                 value={kind}
@@ -69,7 +71,7 @@ export function CliEditor({
                   setKind(event.target.value as CliKind | "")
                 }
               >
-                <option value="">AI 도구 선택</option>
+                <option value="">CLI 에이전트 선택</option>
                 {cliKinds.map((name) => (
                   <option key={name} value={name}>
                     {cliLabels[name]}
@@ -100,7 +102,7 @@ export function CliEditor({
               </button>
             </div>
           </div>
-          <p className="hint">설치한 AI 도구의 실행 파일을 선택하세요.</p>
+          <p className="hint">설치한 CLI 에이전트의 실행 파일을 선택하세요.</p>
           {error && (
             <p className="notice error" role="alert">
               {error}

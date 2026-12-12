@@ -24,7 +24,7 @@ pub fn version(path: &str) -> Result<String> {
     let stdout = child
         .stdout
         .take()
-        .ok_or("AI 도구의 설치 정보를 읽을 수 없습니다.")?;
+        .ok_or("CLI 에이전트의 설치 정보를 읽을 수 없습니다.")?;
     // Drain stdout while waiting: a full pipe otherwise blocks the CLI from exiting.
     let (sender, output) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
@@ -33,11 +33,11 @@ pub fn version(path: &str) -> Result<String> {
     let status = wait_for_version(&mut child)?;
     require(
         status.success(),
-        "파일을 확인할 수 없습니다. 설치한 AI 도구의 실행 파일을 다시 선택하세요.",
+        "파일을 확인할 수 없습니다. 설치한 CLI 에이전트의 실행 파일을 다시 선택하세요.",
     )?;
     output
         .recv_timeout(VERSION_TIMEOUT.saturating_sub(started.elapsed()))
-        .map_err(|_| "AI 도구의 설치 정보를 제시간에 읽지 못했습니다. 다시 시도하세요.")?
+        .map_err(|_| "CLI 에이전트의 설치 정보를 제시간에 읽지 못했습니다. 다시 시도하세요.")?
 }
 // I/O · 버전 출력 제한·파이프 배출
 fn read_version_output(mut stdout: impl Read) -> Result<String> {
@@ -66,7 +66,7 @@ fn wait_for_version(child: &mut Child) -> Result<ExitStatus> {
 fn version_timeout(child: &mut Child) -> Result<ExitStatus> {
     let _ = child.kill();
     let _ = child.wait();
-    Err("AI 도구를 확인하는 데 시간이 너무 오래 걸렸습니다. 다시 시도하세요.".into())
+    Err("CLI 에이전트를 확인하는 데 시간이 너무 오래 걸렸습니다. 다시 시도하세요.".into())
 }
 #[cfg(windows)]
 // OS · 검사창 숨김
