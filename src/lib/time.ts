@@ -1,54 +1,60 @@
-// 변환: 로컬 시각 보정.
+// 시각 · 로컬 시차 적용
 function localDate(date: Date): Date {
-  return new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
 }
-// 변환: 날짜→입력 문자열.
+
+// 변환 · 로컬 시각 입력값 생성
 export const localInput = (date: Date) =>
   localDate(date).toISOString().slice(0, 19);
-// 검증: 로컬 시각→UTC.
+
+// 검증 · 유효한 미래 시각을 UTC로 변환
 export function utcFromLocal(value: string): string {
   const date = new Date(value);
   if (!Number.isFinite(date.getTime()) || localInput(date) !== value)
-    throw new Error("존재하지 않는 로컬 시각입니다.");
+    throw new Error("존재하지 않는 시각입니다. 날짜와 시간을 확인하세요.");
   if (date.getTime() <= Date.now())
-    throw new Error("미래 실행 시각을 선택하세요.");
+    throw new Error("현재 시각보다 이후로 예약하세요.");
   return date.toISOString();
 }
+
 const dateTimeFormat = new Intl.DateTimeFormat("ko-KR", {
-  timeZone: "UTC",
   year: "numeric",
   month: "numeric",
   day: "numeric",
   hour: "2-digit",
   minute: "2-digit",
   second: "2-digit",
-  hour12: false,
+  hourCycle: "h23",
 });
-// 변환: 표시용 날짜·시간.
-export const formatTime = (value: string) =>
-  dateTimeFormat.format(localDate(new Date(value)));
-// 변환: 남은 시간.
-export function remaining(value: string, now: number): string {
-  const seconds = Math.ceil((new Date(value).getTime() - now) / 1000);
-  if (seconds <= 0) return "실행 시각 도달";
-  const hours = Math.floor(seconds / 3600);
-  const minutes = Math.floor((seconds % 3600) / 60);
-  return [
-    hours ? hours + "시간" : "",
-    minutes ? minutes + "분" : "",
-    (seconds % 60) + "초",
-  ]
-    .filter(Boolean)
-    .join(" ");
+
+// 문구 · 로컬 시각을 한국어로 표시
+export function formatTime(value: string): string {
+  const timestamp = Date.parse(value);
+  return Number.isFinite(timestamp)
+    ? dateTimeFormat.format(timestamp)
+    : "시각 정보 없음";
 }
-export const labels: Record<string, string> = {
-  pending: "예약 대기",
-  launching: "터미널 여는 중",
-  launched: "실행 중",
-  completed: "완료",
-  failed: "실패",
-  canceled: "취소",
-  missed: "놓친 예약",
-  unknown: "결과 확인 중",
-  tracking_unavailable: "종료 추적 불가",
-};
+
+// 문구 · 남은 시간의 표시 단위 선택
+export function remaining(value: number, now: number): string {
+  const seconds = Math.ceil((value - now) / 1000);
+  if (!Number.isFinite(seconds)) return "시각 정보 없음";
+  if (seconds <= 0) return "예약 시각 지남";
+  if (seconds >= 86_400)
+    return (
+      Math.floor(seconds / 86_400) +
+      "일 " +
+      Math.floor((seconds % 86_400) / 3600) +
+      "시간 남음"
+    );
+  if (seconds >= 3600)
+    return (
+      Math.floor(seconds / 3600) +
+      "시간 " +
+      Math.floor((seconds % 3600) / 60) +
+      "분 남음"
+    );
+  if (seconds >= 60)
+    return Math.floor(seconds / 60) + "분 " + (seconds % 60) + "초 남음";
+  return seconds + "초 남음";
+}

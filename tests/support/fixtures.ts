@@ -1,6 +1,7 @@
 import type {
   CliInfo,
   ExecutionRecord,
+  OutputPreview,
   Schedule,
   Settings,
   Snapshot,
@@ -12,7 +13,6 @@ export function makeSettings(overrides: Partial<Settings> = {}): Settings {
     default_directory: "C:/작업 폴더",
     theme: "light",
     retention_days: 90,
-    custom_cli_paths: {},
     ...overrides,
   };
 }
@@ -49,8 +49,6 @@ export function makeExecution(
 ): ExecutionRecord {
   return {
     id: "run-1",
-    schedule_id: "job-1",
-    prompt: "실행 시점의 프롬프트",
     name: "첫 작업",
     cli: "codex",
     started_at: "2026-01-01T00:00:00Z",
@@ -61,10 +59,24 @@ export function makeExecution(
     ...overrides,
   };
 }
-// Test: make snapshot.
+// 테스트 · CLI 출력 미리보기 자료
+export function makeOutput(
+  text: string | null,
+  overrides: Partial<OutputPreview> = {},
+): OutputPreview {
+  return {
+    revision: "rev-1",
+    path: "C:/runs/run-1.output",
+    truncated: false,
+    text,
+    ...overrides,
+  };
+}
+
+// 테스트 · 앱 요약 응답 자료
 export function makeSnapshot(overrides: Partial<Snapshot> = {}): Snapshot {
   return {
-    active: true,
+    has_more_executions: false,
     warnings: [],
     settings: makeSettings(),
     schedules: [],

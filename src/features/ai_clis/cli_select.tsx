@@ -1,47 +1,42 @@
-import { useMemo } from "react";
 import type { CliInfo, CliKind } from "../../types";
-import { availableClis } from "./cli_service";
-// UI: 사용 가능한 CLI 선택.
+import { availableClis, cliLabels } from "./cli_service";
+
+// UI · 사용 가능한 CLI와 저장된 선택
 export function CliSelect({
   clis,
   value,
-  path,
+  allowSaved = false,
   onChange,
-  disabled,
   required,
-  emptyLabel = "AI CLI를 선택하세요",
+  emptyLabel = "AI CLI 선택",
 }: {
   clis: CliInfo[];
   value: CliKind | "";
-  path?: string;
+  allowSaved?: boolean;
   onChange: (kind: CliKind | "") => void;
-  disabled?: boolean;
   required?: boolean;
   emptyLabel?: string;
 }) {
-  const choices = useMemo(() => availableClis(clis), [clis]);
-  const existing = value && path && !choices.some((cli) => cli.kind === value);
-  const selected =
-    existing || choices.some((cli) => cli.kind === value) ? value : "";
+  const choices = availableClis(clis);
+  const savedChoice =
+    value && allowSaved && !choices.some((cli) => cli.kind === value)
+      ? value
+      : "";
   return (
     <select
       required={required}
-      disabled={disabled}
-      value={selected}
-      title={
-        path || choices.find((cli) => cli.kind === selected)?.executable_path
-      }
+      value={value}
       onChange={(event) => onChange(event.target.value as CliKind | "")}
     >
       <option value="">{emptyLabel}</option>
-      {existing && (
-        <option value={value}>
-          {value} · {path}
+      {savedChoice && (
+        <option value={savedChoice}>
+          {cliLabels[savedChoice]} · 저장된 선택
         </option>
       )}
-      {choices.map((cli) => (
-        <option key={cli.kind} value={cli.kind}>
-          {cli.kind} · {cli.kind === value && path ? path : cli.executable_path}
+      {choices.map(({ kind }) => (
+        <option key={kind} value={kind}>
+          {cliLabels[kind]}
         </option>
       ))}
     </select>

@@ -1,35 +1,54 @@
 import { useMemo, useState } from "react";
+import { EmptyState } from "../../components/empty_state";
 import { useAppStore } from "../../stores/app_store";
+import type { ExecutionRecord } from "../../types";
 import { ExecutionTerminal } from "./execution_terminal";
 
-const PAGE_SIZE = 20;
-
-// 이력은 최신순으로 나누어 표시하고, 최근 작업과 진행 중인 작업만 처음부터 펼친다.
+// UI · 실행 이력과 더 보기
 export function ExecutionList() {
   const records = useAppStore((state) => state.data!.executions);
-  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
-  const visible = useMemo(
-    () => records.slice(-visibleCount).reverse(),
-    [records, visibleCount],
-  );
+  const hasMore = useAppStore((state) => state.data!.has_more_executions);
+  const loadingOlder = useAppStore((state) => state.loadingOlderExecutions);
+  const loadOlder = useAppStore((state) => state.loadOlderExecutions);
+
   return (
-    <section className="execution-list">
-      <h2>실행 이력</h2>
+    <section className="page">
+      <header className="page-heading">
+        <h1 tabIndex={-1}>실행 이력</h1>
+      </header>
       {records.length === 0 && (
-        <div className="empty">아직 실행 이력이 없습니다.</div>
+        <EmptyState icon="executions" title="실행 이력이 없습니다">
+          <p>작업을 실행하면 상태와 출력이 여기에 표시됩니다.</p>
+        </EmptyState>
       )}
-      {visible.map((record, index) => (
-        <ExecutionTerminal
-          key={record.id}
-          record={record}
-          initiallyExpanded={index === 0 || !record.ended_at}
-        />
-      ))}
-      {records.length > visibleCount && (
-        <button onClick={() => setVisibleCount((count) => count + PAGE_SIZE)}>
-          이전 이력 더 보기
+      {records.length > 0 && <ExecutionRows records={records} />}
+      {hasMore && (
+        <button
+          type="button"
+          className="load-more"
+          disabled={loadingOlder}
+          onClick={() => void loadOlder()}
+        >
+          {loadingOlder ? "이력을 불러오는 중…" : "이전 이력 더 보기"}
         </button>
       )}
     </section>
+  );
+}
+
+// UI · 첫 진입 시 최신 이력 하나만 펼침
+function ExecutionRows({ records }: { records: ExecutionRecord[] }) {
+  const [initiallyOpen] = useState(() => records.at(-1)?.id);
+  const visible = useMemo(() => [...records].reverse(), [records]);
+  return (
+    <div className="card-list">
+      {visible.map((record) => (
+        <ExecutionTerminal
+          key={record.id}
+          record={record}
+          initiallyExpanded={record.id === initiallyOpen}
+        />
+      ))}
+    </div>
   );
 }

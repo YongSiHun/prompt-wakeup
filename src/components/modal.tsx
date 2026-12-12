@@ -1,79 +1,112 @@
-import { useAppStore } from "../stores/app_store";
 import {
   createContext,
   useContext,
   useEffect,
+  useId,
   useRef,
   useState,
-  type ReactNode,
   type ButtonHTMLAttributes,
+  type MouseEvent,
+  type ReactNode,
 } from "react";
+import { createPortal } from "react-dom";
+
 const DismissContext = createContext<() => void>(() => {});
-// UI: 모달 취소.
+
+// UI · 대화상자 닫기 요청
 export function ModalCancelButton(
   props: ButtonHTMLAttributes<HTMLButtonElement>,
 ) {
   const dismiss = useContext(DismissContext);
   return <button {...props} type="button" onClick={dismiss} />;
 }
-// UI: 모달·닫기 확인.
+
+// UI · 대화상자 외부 클릭 판별
+function isBackdrop(event: MouseEvent<HTMLDialogElement>) {
+  if (event.target !== event.currentTarget) return false;
+  const { left, right, top, bottom } =
+    event.currentTarget.getBoundingClientRect();
+  return (
+    event.clientX < left ||
+    event.clientX > right ||
+    event.clientY < top ||
+    event.clientY > bottom
+  );
+}
+
+// UI · 모달과 키보드 초점 관리
 export function Modal({
   title,
   onClose,
   children,
   dismissDisabled = false,
-  confirmDismiss = true,
+  confirmDismiss = false,
+  wide = false,
 }: {
   title: string;
   onClose: () => void;
   children: ReactNode;
   dismissDisabled?: boolean;
   confirmDismiss?: boolean;
+  wide?: boolean;
 }) {
-  const error = useAppStore((state) => state.error);
+  const titleId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
+  const pressedBackdrop = useRef(false);
   const [confirming, setConfirming] = useState(false);
-  // UI: 닫기 요청.
-  const requestDismiss = () => {
+
+  // UI · 닫기 또는 변경 취소 확인
+  function requestDismiss() {
     if (dismissDisabled) return;
     if (confirmDismiss) setConfirming(true);
     else onClose();
-  };
+  }
+
   useEffect(() => {
     const element = dialog.current!;
+    const opener = document.activeElement;
     element.showModal();
-    return () => element.close();
+    element
+      .querySelector<HTMLElement>("[data-autofocus]")
+      ?.focus({ preventScroll: true });
+    return () => {
+      element.close();
+      if (opener instanceof HTMLElement && opener.isConnected)
+        opener.focus({ preventScroll: true });
+    };
   }, []);
-  return (
+
+  return createPortal(
     <>
       <dialog
         ref={dialog}
-        className="modal"
-        aria-modal="true"
-        aria-label={title}
+        className={wide ? "modal modal-wide" : "modal"}
+        aria-labelledby={titleId}
         onCancel={(event) => {
           event.preventDefault();
           event.stopPropagation();
           requestDismiss();
         }}
+        onPointerDown={(event) => {
+          pressedBackdrop.current = isBackdrop(event);
+        }}
         onClick={(event) => {
-          if (event.target !== event.currentTarget) return;
-          const rect = event.currentTarget.getBoundingClientRect();
-          if (
-            event.clientX < rect.left ||
-            event.clientX > rect.right ||
-            event.clientY < rect.top ||
-            event.clientY > rect.bottom
-          )
-            requestDismiss();
+          if (pressedBackdrop.current && isBackdrop(event)) requestDismiss();
+          pressedBackdrop.current = false;
         }}
       >
-        <h2 className="dialog-title">{title}</h2>
-        {error && (
-          <p className="error" aria-live="polite">
-            {error}
-          </p>
-        )}
+        <header className="modal-heading">
+          <h2 id={titleId}>{title}</h2>
+          <button
+            type="button"
+            className="icon-button"
+            aria-label="닫기"
+            disabled={dismissDisabled}
+            onClick={requestDismiss}
+          >
+            ×
+          </button>
+        </header>
         <DismissContext.Provider value={requestDismiss}>
           {children}
         </DismissContext.Provider>
@@ -81,12 +114,11 @@ export function Modal({
       {confirming && (
         <Modal
           title="변경 내용을 버릴까요?"
-          confirmDismiss={false}
           onClose={() => setConfirming(false)}
         >
-          <p>닫으면 작성 중인 내용이 사라집니다.</p>
-          <footer>
-            <ModalCancelButton autoFocus>계속 작성</ModalCancelButton>
+          <p className="modal-message">닫으면 작성 중인 내용이 사라집니다.</p>
+          <footer className="modal-actions">
+            <ModalCancelButton data-autofocus>계속 작성</ModalCancelButton>
             <button
               type="button"
               className="danger"
@@ -98,6 +130,7 @@ export function Modal({
           </footer>
         </Modal>
       )}
-    </>
+    </>,
+    document.body,
   );
 }

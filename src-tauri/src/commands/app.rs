@@ -1,34 +1,40 @@
 use super::{blocking, ManagerState};
 use crate::{
-    models::Snapshot,
-    scheduler::SchedulerManager,
+    runtime,
+    scheduler::AppSnapshot,
     storage::{err, Result},
 };
-use std::sync::Arc;
+use serde::Deserialize;
+use tauri::Manager;
 
-#[tauri::command]
-// 저장 중 잠금 대기와 큰 이력 복사가 UI 스레드를 막지 않도록 한다.
-pub async fn snapshot(manager: ManagerState<'_>) -> Result<Snapshot> {
-    let manager = manager.inner().clone();
-    blocking(move || manager.snapshot()).await
+const FIRST_EXECUTION_PAGE: usize = 20;
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CloseAction {
+    Tray,
+    Quit,
 }
 
 #[tauri::command]
-// IPC: 트레이·종료 처리.
-pub async fn close_app(app: tauri::AppHandle, action: String) -> Result<()> {
-    use tauri::Manager;
-    match action.as_str() {
-        "tray" => app
+// IPC · 앱 화면에 필요한 요약 조회
+pub async fn snapshot(
+    manager: ManagerState<'_>,
+    execution_limit: Option<usize>,
+) -> Result<AppSnapshot> {
+    let manager = manager.inner().clone();
+    blocking(move || manager.overview(execution_limit.unwrap_or(FIRST_EXECUTION_PAGE).max(1))).await
+}
+
+#[tauri::command]
+// IPC · 창 숨김 또는 앱 종료
+pub async fn close_app(app: tauri::AppHandle, action: CloseAction) -> Result<()> {
+    match action {
+        CloseAction::Tray => app
             .get_webview_window("main")
             .ok_or("앱 창을 찾을 수 없습니다.")?
             .hide()
             .map_err(err),
-        "quit" => {
-            let manager = app.state::<Arc<SchedulerManager>>().inner().clone();
-            blocking(move || manager.stop()).await?;
-            app.exit(0);
-            Ok(())
-        }
-        _ => Err("종료 방식을 선택하세요.".into()),
+        CloseAction::Quit => runtime::quit(&app).await,
     }
 }

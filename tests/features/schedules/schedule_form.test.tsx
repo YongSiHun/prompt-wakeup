@@ -14,12 +14,13 @@ import { makeCli, makeExecution, makeSchedule } from "../../support/fixtures";
 import { resetAppStore } from "../../support/app_store";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
-beforeEach(() =>
+beforeEach(() => {
   resetAppStore({
     clis: [makeCli()],
-    perform: vi.fn().mockResolvedValue(true),
-  }),
-);
+    refresh: vi.fn().mockResolvedValue(undefined),
+  });
+  vi.mocked(invoke).mockReset().mockResolvedValue(undefined);
+});
 it("여러 줄 프롬프트와 실행 시각을 저장한다", async () => {
   const onClose = vi.fn();
   render(<ScheduleForm onClose={onClose} />);
@@ -31,7 +32,7 @@ it("여러 줄 프롬프트와 실행 시각을 저장한다", async () => {
   });
   fireEvent.click(screen.getByRole("button", { name: "예약 저장" }));
   await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
-  expect(useAppStore.getState().perform).toHaveBeenCalledWith("save_schedule", {
+  expect(invoke).toHaveBeenCalledWith("save_schedule", {
     id: null,
     input: expect.objectContaining({
       name: "예약 테스트",
@@ -49,28 +50,21 @@ it("예약 수정 시 기존 값과 CLI 경로를 유지한다", async () => {
   expect((screen.getByLabelText("작업 이름") as HTMLInputElement).value).toBe(
     "기존 작업",
   );
-  expect(
-    screen.getByRole("option", { name: "codex · " + schedule.cli_path }),
-  ).toBeTruthy();
+  expect(screen.getByText(schedule.cli_path)).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "예약 저장" }));
   await waitFor(() =>
-    expect(useAppStore.getState().perform).toHaveBeenCalledWith(
-      "save_schedule",
-      {
-        id: schedule.id,
-        input: expect.objectContaining({ cli_path: schedule.cli_path }),
-      },
-    ),
+    expect(invoke).toHaveBeenCalledWith("save_schedule", {
+      id: schedule.id,
+      input: expect.objectContaining({ cli_path: schedule.cli_path }),
+    }),
   );
 });
 it("저장 실패 시 폼을 닫지 않는다", async () => {
-  useAppStore.setState({ perform: vi.fn().mockResolvedValue(false) });
+  vi.mocked(invoke).mockRejectedValue("저장 실패");
   const onClose = vi.fn();
   render(<ScheduleForm schedule={makeSchedule()} onClose={onClose} />);
   fireEvent.click(screen.getByRole("button", { name: "예약 저장" }));
-  await waitFor(() =>
-    expect(useAppStore.getState().perform).toHaveBeenCalled(),
-  );
+  expect((await screen.findByRole("alert")).textContent).toBe("저장 실패");
   expect(onClose).not.toHaveBeenCalled();
 });
 
@@ -88,12 +82,9 @@ it("CLI 기본 선택 없이 제목을 미리 채우고 실제 사용 가능한 
   expect((screen.getByLabelText("작업 이름") as HTMLInputElement).value).toBe(
     "새 예약 작업",
   );
-  expect(screen.getByRole("option", { name: /codex · C:/ })).toBeTruthy();
-  expect(screen.queryByRole("option", { name: /claude/ })).toBeNull();
-  expect(
-    screen.getByRole("heading", { name: "새 프롬프트 예약" }),
-  ).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "닫기" })).toBeNull();
+  expect(screen.getByRole("option", { name: "Codex" })).toBeTruthy();
+  expect(screen.queryByRole("option", { name: /Claude Code/ })).toBeNull();
+  expect(screen.getByRole("heading", { name: "새 예약" })).toBeTruthy();
 });
 it("시분초는 숫자 입력으로 저장하고 잘못된 범위를 거부한다", async () => {
   render(<ScheduleForm schedule={makeSchedule()} onClose={() => {}} />);
@@ -110,7 +101,7 @@ it("시분초는 숫자 입력으로 저장하고 잘못된 범위를 거부한�
   fireEvent.change(screen.getByLabelText("초"), { target: { value: "3" } });
   fireEvent.click(screen.getByRole("button", { name: "예약 저장" }));
   await waitFor(() =>
-    expect(useAppStore.getState().perform).toHaveBeenCalledWith(
+    expect(invoke).toHaveBeenCalledWith(
       "save_schedule",
       expect.objectContaining({
         input: expect.objectContaining({
@@ -135,32 +126,26 @@ it("감지된 CLI가 없어도 예약 폼에서 CLI를 등록하고 경로를 �
   });
   vi.mocked(invoke).mockResolvedValue(cli);
   render(<ScheduleForm onClose={() => {}} />);
-  fireEvent.click(
-    screen.getByRole("button", { name: "AI CLI 실행 파일 선택" }),
-  );
-  const editor = screen.getByRole("dialog", { name: "CLI 추가" });
+  fireEvent.click(screen.getByRole("button", { name: "실행 파일 연결" }));
+  const editor = screen.getByRole("dialog", { name: "AI CLI 연결" });
   expect(
-    (within(editor).getByLabelText("CLI 이름") as HTMLSelectElement).value,
+    (within(editor).getByLabelText("AI CLI") as HTMLSelectElement).value,
   ).toBe("");
-  fireEvent.change(within(editor).getByLabelText("CLI 이름"), {
+  fireEvent.change(within(editor).getByLabelText("AI CLI"), {
     target: { value: cli.kind },
   });
   fireEvent.change(within(editor).getByLabelText("실행 파일 경로"), {
     target: { value: cli.executable_path },
   });
-  fireEvent.click(within(editor).getByRole("button", { name: "저장" }));
+  fireEvent.click(within(editor).getByRole("button", { name: "경로 저장" }));
   await waitFor(() =>
-    expect(screen.queryByRole("dialog", { name: "CLI 추가" })).toBeNull(),
+    expect(screen.queryByRole("dialog", { name: "AI CLI 연결" })).toBeNull(),
   );
   expect((screen.getByLabelText("AI CLI") as HTMLSelectElement).value).toBe(
     cli.kind,
   );
-  expect(
-    screen.getByRole("option", {
-      name: cli.kind + " · " + cli.executable_path,
-    }),
-  ).toBeTruthy();
-  expect(useAppStore.getState().perform).not.toHaveBeenCalled();
+  expect(screen.getByText(cli.executable_path)).toBeTruthy();
+  expect(invoke).toHaveBeenCalledTimes(1);
 });
 
 it("취소된 예약과 무관하게 번호 없는 기본 이름을 표시한다", () => {
@@ -192,7 +177,7 @@ it("다른 예약과 같은 이름도 공백을 정리해서 저장한다", asyn
   });
   fireEvent.click(screen.getByRole("button", { name: "예약 저장" }));
   await waitFor(() =>
-    expect(useAppStore.getState().perform).toHaveBeenCalledWith(
+    expect(invoke).toHaveBeenCalledWith(
       "save_schedule",
       expect.objectContaining({
         input: expect.objectContaining({ name: "중복 이름" }),
@@ -200,13 +185,16 @@ it("다른 예약과 같은 이름도 공백을 정리해서 저장한다", asyn
     ),
   );
 });
-it("빈 프롬프트 안내를 표시하고 입력하면 해제한다", () => {
+it("공백만 입력한 프롬프트는 저장하지 않고 폼 안에 오류를 표시한다", async () => {
   render(<ScheduleForm onClose={() => {}} />);
-  const prompt = screen.getByLabelText("프롬프트") as HTMLTextAreaElement;
-  fireEvent.invalid(prompt);
-  expect(prompt.validationMessage).toBe("프롬프트를 작성하세요");
-  fireEvent.input(prompt, { target: { value: "작업 실행" } });
-  expect(prompt.validationMessage).toBe("");
+  fireEvent.change(screen.getByLabelText("프롬프트"), {
+    target: { value: "   " },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "예약 저장" }));
+  expect((await screen.findByRole("alert")).textContent).toBe(
+    "프롬프트를 작성하세요.",
+  );
+  expect(invoke).not.toHaveBeenCalled();
 });
 it("수정 취소 시 저장하지 않은 내용의 유실을 확인한다", () => {
   const close = vi.fn();

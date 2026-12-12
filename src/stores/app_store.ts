@@ -1,115 +1,217 @@
 import { create } from "zustand";
-import { desktop, type Mutation } from "../data/desktop";
-import type { Snapshot, CliInfo } from "../types";
+import { shallow } from "zustand/shallow";
+import { errorMessage } from "../lib/errors";
+import { tasks } from "../services/tasks";
+import type {
+  CliInfo,
+  CliKind,
+  ScheduleInput,
+  Settings,
+  Snapshot,
+} from "../types";
+
+const EXECUTIONS_PER_PAGE = 20;
+
 interface Store {
   data: Snapshot | null;
   loadError: string | null;
+  executionLimit: number;
+  loadingOlderExecutions: boolean;
   clis: CliInfo[];
+  detecting: boolean;
+  detectionError: string | null;
   error: string | null;
-  busy: boolean;
   refresh: () => Promise<void>;
+  initialize: () => void;
   detect: () => Promise<void>;
-  perform: typeof perform;
+  loadOlderExecutions: () => Promise<void>;
+  saveSchedule: (id: string | null, input: ScheduleInput) => Promise<void>;
+  changeSchedule: (id: string, action: "run" | "cancel") => Promise<void>;
+  deleteExecution: (id: string) => Promise<void>;
+  saveSettings: (settings: Settings) => Promise<void>;
   setError: (error: string | null) => void;
-  addCli: (cli: CliInfo) => void;
-}
-let pendingOperations = 0;
-let snapshotRequest = 0;
-let detectionRequest: Promise<void> | null = null;
-// 상태: 진행 중 작업 집계.
-async function busy<T>(operation: () => Promise<T>): Promise<T> {
-  pendingOperations++;
-  if (pendingOperations === 1) useAppStore.setState({ busy: true });
-  try {
-    return await operation();
-  } finally {
-    pendingOperations--;
-    if (pendingOperations === 0) useAppStore.setState({ busy: false });
-  }
-}
-// IPC: 최신 조회 반영.
-async function refresh() {
-  const request = ++snapshotRequest;
-  if (useAppStore.getState().loadError)
-    useAppStore.setState({ loadError: null });
-  try {
-    const data = await desktop.snapshot();
-    if (request === snapshotRequest)
-      useAppStore.setState({ data, loadError: null });
-  } catch (error) {
-    if (request === snapshotRequest) reportSnapshotError(error);
-  }
-}
-// 초기 조회에 실패하면 다시 불러오기를 제공하고, 이후에는 기존 화면을 유지한다.
-function reportSnapshotError(error: unknown) {
-  if (useAppStore.getState().data) reportError(error);
-  else useAppStore.setState({ loadError: String(error) });
+  registerCli: (kind: CliKind, path: string) => Promise<CliInfo>;
 }
 
-function reportError(error: unknown) {
-  useAppStore.setState({ error: String(error) });
+let refreshRequest: Promise<void> | null = null;
+let refreshQueued = false;
+let detectionRequest: Promise<void> | null = null;
+
+// 성능 · 변경 없는 목록 행의 참조 재사용
+function reuseRows<T extends { id: string }>(previous: T[], next: T[]): T[] {
+  const byId = new Map(previous.map((row) => [row.id, row]));
+  const rows = next.map((row) => {
+    const existing = byId.get(row.id);
+    return existing && shallow(row, existing) ? existing : row;
+  });
+  return shallow(previous, rows) ? previous : rows;
 }
-// 자동 탐색을 기다리는 동안 직접 등록한 경로를 우선한다.
-function mergeDetected(
-  detected: CliInfo[],
-  previous: CliInfo[],
-  current: CliInfo[],
-): CliInfo[] {
-  const before = new Map(previous.map((item) => [item.kind, item]));
-  const selected = current.filter((item) => before.get(item.kind) !== item);
-  return [
-    ...new Map(
-      [...detected, ...selected].map((item) => [item.kind, item]),
-    ).values(),
-  ];
+
+// 성능 · 변경 없는 앱 상태의 참조 재사용
+function reuseSnapshot(previous: Snapshot | null, next: Snapshot): Snapshot {
+  if (!previous) return next;
+  const snapshot = {
+    ...next,
+    settings: shallow(previous.settings, next.settings)
+      ? previous.settings
+      : next.settings,
+    schedules: reuseRows(previous.schedules, next.schedules),
+    executions: reuseRows(previous.executions, next.executions),
+    warnings: shallow(previous.warnings, next.warnings)
+      ? previous.warnings
+      : next.warnings,
+  };
+  return shallow(previous, snapshot) ? previous : snapshot;
 }
-// IPC: CLI 탐지.
+
+// 조회 · 앱 요약을 화면 상태에 반영
+async function loadSnapshot() {
+  try {
+    const data = await tasks.snapshot(useAppStore.getState().executionLimit);
+    useAppStore.setState((state) => ({
+      data: reuseSnapshot(state.data, data),
+      loadError: null,
+    }));
+  } catch (cause) {
+    if (refreshQueued) return;
+    const error = errorMessage(cause);
+    useAppStore.setState((state) =>
+      state.data ? { error } : { loadError: error },
+    );
+  }
+}
+
+// 조회 · 대기 중인 앱 갱신 처리
+async function drainRefreshes() {
+  do {
+    refreshQueued = false;
+    await loadSnapshot();
+  } while (refreshQueued);
+}
+
+// 조회 · 진행 중에 도착한 갱신 요청 병합
+function refresh() {
+  if (refreshRequest) {
+    refreshQueued = true;
+    return refreshRequest;
+  }
+  if (useAppStore.getState().loadError)
+    useAppStore.setState({ loadError: null });
+  refreshRequest = drainRefreshes().finally(() => {
+    refreshRequest = null;
+  });
+  return refreshRequest;
+}
+
+// 조회 · 실행 이력 표시 범위 확장
+async function loadOlderExecutions() {
+  const { data, executionLimit, loadingOlderExecutions, refresh } =
+    useAppStore.getState();
+  if (!data?.has_more_executions || loadingOlderExecutions) return;
+  useAppStore.setState({
+    executionLimit: Math.max(
+      executionLimit,
+      data.executions.length + EXECUTIONS_PER_PAGE,
+    ),
+    loadingOlderExecutions: true,
+  });
+  try {
+    await refresh();
+  } finally {
+    useAppStore.setState({ loadingOlderExecutions: false });
+  }
+}
+
+// 초기화 · 앱 요약과 CLI 목록 요청
+function initialize() {
+  const { data, clis } = useAppStore.getState();
+  if (!data && !refreshRequest) void refresh();
+  if (clis.length === 0) void detect();
+}
+
+// CLI · 검색 결과와 수동 연결 경로 병합
 async function discover() {
   const previous = useAppStore.getState().clis;
   try {
-    const clis = await desktop.detectClis();
-    useAppStore.setState((current) => ({
-      clis: mergeDetected(clis, previous, current.clis),
-    }));
-  } catch (error) {
-    reportError(error);
+    const detected = await tasks.detectClis();
+    const before = new Map(previous.map((cli) => [cli.kind, cli]));
+    useAppStore.setState(({ clis }) => {
+      // A manually saved path takes priority over a scan that was already running.
+      const registered = clis.filter((cli) => before.get(cli.kind) !== cli);
+      const merged = new Map(
+        [...detected, ...registered].map((cli) => [cli.kind, cli]),
+      );
+      return { clis: [...merged.values()] };
+    });
+  } catch (cause) {
+    useAppStore.setState({ detectionError: errorMessage(cause) });
   }
 }
-// IPC: 중복 탐지 병합.
+
+// CLI · 진행 중인 설치 검색 공유
 function detect() {
-  detectionRequest ??= busy(discover).finally(() => {
+  if (detectionRequest) return detectionRequest;
+  useAppStore.setState({ detecting: true, detectionError: null });
+  detectionRequest = discover().finally(() => {
     detectionRequest = null;
+    useAppStore.setState({ detecting: false });
   });
   return detectionRequest;
 }
-// IPC: 명령 실행·상태 갱신.
-async function perform(...mutation: Mutation): Promise<boolean> {
-  return busy(async () => {
-    useAppStore.setState({ error: null });
-    try {
-      await desktop.mutate(...mutation);
-      await useAppStore.getState().refresh();
-      return true;
-    } catch (error) {
-      reportError(error);
-      return false;
-    }
-  });
+
+// 상태 · 변경 요청 후 저장된 상태 재조회
+async function perform(operation: () => Promise<void>) {
+  try {
+    await operation();
+  } finally {
+    await useAppStore.getState().refresh();
+  }
 }
+
+// 작업 · 사라진 예약 카드의 동작 오류를 알림에 표시
+async function changeSchedule(id: string, action: "run" | "cancel") {
+  try {
+    await perform(() => tasks.changeSchedule(id, action));
+  } catch (cause) {
+    const { data, setError } = useAppStore.getState();
+    const pending = data?.schedules.some(
+      (row) => row.id === id && row.status === "pending",
+    );
+    if (!pending) setError(errorMessage(cause));
+    throw cause;
+  }
+}
+
+// CLI · 검증된 연결 경로를 화면에 반영
+async function registerCli(kind: CliKind, path: string) {
+  const cli = await tasks.registerCli(kind, path);
+  useAppStore.setState(({ clis }) => ({
+    clis: [...clis.filter((item) => item.kind !== kind), cli],
+  }));
+  return cli;
+}
+
 export const useAppStore = create<Store>((set) => ({
   data: null,
   loadError: null,
+  executionLimit: EXECUTIONS_PER_PAGE,
+  loadingOlderExecutions: false,
   clis: [],
+  detecting: false,
+  detectionError: null,
   error: null,
-  busy: false,
   refresh,
+  initialize,
   detect,
-  perform,
-  // 상태: 공통 오류 갱신.
+  loadOlderExecutions,
+  // 작업 · 예약 저장과 목록 갱신
+  saveSchedule: (id, input) => perform(() => tasks.saveSchedule(id, input)),
+  changeSchedule,
+  // 작업 · 실행 이력 삭제와 목록 갱신
+  deleteExecution: (id) => perform(() => tasks.deleteExecution(id)),
+  // 설정 · 환경 설정 저장과 화면 갱신
+  saveSettings: (settings) => perform(() => tasks.saveSettings(settings)),
+  registerCli,
+  // 오류 · 앱 공통 오류 갱신
   setError: (error) => set({ error }),
-  // CLI: 같은 종류의 경로 교체.
-  addCli: (cli) =>
-    set((state) => ({
-      clis: [...state.clis.filter((item) => item.kind !== cli.kind), cli],
-    })),
 }));

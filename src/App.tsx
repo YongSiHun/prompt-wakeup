@@ -1,25 +1,27 @@
-import { CloseDialog } from "./components/close_dialog";
 import { useCallback, useState } from "react";
 import { AppShell, isPage, type Page } from "./components/app_shell";
+import { CloseDialog } from "./components/close_dialog";
+import { ExecutionList } from "./features/executions/execution_list";
+import { SchedulePage } from "./features/schedules/schedule_page";
+import { SettingsPanel } from "./features/settings/settings_panel";
 import { useBackend } from "./hooks/use_backend";
 import { useAppStore } from "./stores/app_store";
-import { SchedulePage } from "./features/schedules/schedule_page";
-import { ExecutionList } from "./features/executions/execution_list";
-import { SettingsPanel } from "./features/settings/settings_panel";
+
 const screens = {
   schedules: SchedulePage,
   executions: ExecutionList,
   settings: SettingsPanel,
 };
-// UI: 앱 진입.
+
+// UI · 화면 전환 및 닫기 대화상자
 export default function App() {
   const [page, setPage] = useState<Page>("schedules");
-  // UI: 화면 이동.
+  const [closing, setClosing] = useState(false);
+  // 탐색 · 데스크톱 메뉴 경로 검증
   const navigate = useCallback((value: string) => {
     if (isPage(value)) setPage(value);
   }, []);
-  const [closing, setClosing] = useState(false);
-  // UI: 종료 선택창 열기.
+  // UI · 닫기 대화상자 표시
   const requestClose = useCallback(() => setClosing(true), []);
   useBackend(navigate, requestClose);
   return (
@@ -29,21 +31,30 @@ export default function App() {
     </AppShell>
   );
 }
-// UI: 준비된 화면 선택.
+
+// UI · 초기 조회 상태별 화면
 function Screen({ page }: { page: Page }) {
   const ready = useAppStore((state) => state.data !== null);
   const error = useAppStore((state) => state.loadError);
-  if (!ready && error)
+  const refresh = useAppStore((state) => state.refresh);
+
+  if (!ready && error) {
     return (
-      <div className="empty">
-        <h3>예약 정보를 불러오지 못했습니다</h3>
+      <div className="empty" role="alert">
+        <h1 tabIndex={-1}>작업 정보를 불러오지 못했습니다</h1>
         <p>{error}</p>
-        <button onClick={() => void useAppStore.getState().refresh()}>
+        <button type="button" onClick={() => void refresh()}>
           다시 불러오기
         </button>
       </div>
     );
-  if (!ready) return <div className="empty">예약 정보를 불러오는 중…</div>;
+  }
+  if (!ready)
+    return (
+      <p className="loading" role="status">
+        작업 정보를 불러오는 중…
+      </p>
+    );
   const Content = screens[page];
   return <Content />;
 }

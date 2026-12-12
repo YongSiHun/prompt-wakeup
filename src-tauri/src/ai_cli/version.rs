@@ -11,7 +11,7 @@ use std::{
 
 const VERSION_TIMEOUT: Duration = Duration::from_secs(5);
 
-// CLI: 제한 시간 내 버전 조회.
+// CLI · 제한 시간 내 버전 조회
 pub fn version(path: &str) -> Result<String> {
     let started = Instant::now();
     let mut command = command(path, &["--version".into()])?;
@@ -30,13 +30,13 @@ pub fn version(path: &str) -> Result<String> {
     let status = wait_for_version(&mut child)?;
     require(
         status.success(),
-        "CLI 버전 검사 실패. 터미널에서 설치 및 로그인을 확인하세요.",
+        "CLI 버전을 확인하지 못했습니다. 터미널에서 CLI가 실행되는지 확인하세요.",
     )?;
     output
         .recv_timeout(VERSION_TIMEOUT.saturating_sub(started.elapsed()))
-        .map_err(|_| "CLI 출력 확인 시간 초과 또는 출력 처리 오류")?
+        .map_err(|_| "제한 시간 안에 CLI 버전 출력을 읽을 수 없습니다.")?
 }
-// I/O: 버전 출력 제한·파이프 배출.
+// I/O · 버전 출력 제한·파이프 배출
 fn read_version_output(mut stdout: impl Read) -> Result<String> {
     let mut preview = Vec::new();
     (&mut stdout)
@@ -46,7 +46,7 @@ fn read_version_output(mut stdout: impl Read) -> Result<String> {
     std::io::copy(&mut stdout, &mut std::io::sink()).map_err(err)?;
     Ok(String::from_utf8_lossy(&preview).trim().into())
 }
-// CLI: 종료·시간 초과 감시.
+// CLI · 종료·시간 초과 감시
 fn wait_for_version(child: &mut Child) -> Result<ExitStatus> {
     let start = Instant::now();
     loop {
@@ -59,18 +59,18 @@ fn wait_for_version(child: &mut Child) -> Result<ExitStatus> {
         std::thread::sleep(Duration::from_millis(40));
     }
 }
-// CLI: 시간 초과 프로세스 정리.
+// CLI · 시간 초과 프로세스 정리
 fn version_timeout(child: &mut Child) -> Result<ExitStatus> {
     let _ = child.kill();
     let _ = child.wait();
-    Err("CLI 버전 확인 시간 초과".into())
+    Err("CLI 버전 확인 시간이 초과됐습니다.".into())
 }
 #[cfg(windows)]
-// OS: 검사창 숨김.
+// OS · 검사창 숨김
 fn hide_probe(command: &mut Command) {
     use std::os::windows::process::CommandExt;
     command.creation_flags(0x08000000);
 }
 #[cfg(not(windows))]
-// OS: 검사창 숨김.
+// OS · 검사창 숨김
 fn hide_probe(_: &mut Command) {}

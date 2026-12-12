@@ -1,13 +1,13 @@
 use super::*;
 use crate::test_support::{input, local_time};
 
-// Test: setup.
+// 테스트 · setup
 fn setup() -> (tempfile::TempDir, Arc<SchedulerManager>) {
     let directory = tempfile::tempdir().unwrap();
     let repository = StorageRepository::at(directory.path().join("data")).unwrap();
     (directory, SchedulerManager::open(repository).unwrap())
 }
-// Test: dispatch due.
+// 테스트 · dispatch due
 fn dispatch_due(manager: &SchedulerManager) {
     for id in manager.tick(Utc::now(), false).unwrap().due {
         manager.launch(&id, false).unwrap();
@@ -15,7 +15,7 @@ fn dispatch_due(manager: &SchedulerManager) {
 }
 
 #[test]
-// Test: create edit cancel delete preserves history.
+// 테스트 · create edit cancel delete preserves history
 fn create_edit_cancel_delete_preserves_history() {
     let (directory, manager) = setup();
     manager.upsert(None, input(directory.path())).unwrap();
@@ -33,7 +33,7 @@ fn create_edit_cancel_delete_preserves_history() {
     assert!(manager.snapshot().unwrap().schedules.is_empty());
 }
 #[test]
-// Test: simultaneous schedules remain independent.
+// 테스트 · simultaneous schedules remain independent
 fn simultaneous_schedules_remain_independent() {
     let (directory, manager) = setup();
     let input = input(directory.path());
@@ -46,7 +46,7 @@ fn simultaneous_schedules_remain_independent() {
     assert_ne!(state.schedules[0].id, state.schedules[1].id);
 }
 #[test]
-// Test: duplicate running job is rejected.
+// 테스트 · duplicate running job is rejected
 fn duplicate_running_job_is_rejected() {
     let (directory, manager) = setup();
     manager.upsert(None, input(directory.path())).unwrap();
@@ -59,7 +59,7 @@ fn duplicate_running_job_is_rejected() {
     assert!(manager.snapshot().unwrap().executions.is_empty());
 }
 #[test]
-// Test: restart restores future and marks past missed.
+// 테스트 · restart restores future and marks past missed
 fn restart_restores_future_and_marks_past_missed() {
     let (directory, manager) = setup();
     manager.upsert(None, input(directory.path())).unwrap();
@@ -76,7 +76,7 @@ fn restart_restores_future_and_marks_past_missed() {
     assert_eq!(reopened.schedules[1].status, ScheduleStatus::Missed);
 }
 #[test]
-// Test: resume gap marks due missed without launch.
+// 테스트 · resume gap marks due missed without launch
 fn resume_gap_marks_due_missed_without_launch() {
     let (directory, manager) = setup();
     manager.upsert(None, input(directory.path())).unwrap();
@@ -89,7 +89,7 @@ fn resume_gap_marks_due_missed_without_launch() {
     assert!(manager.snapshot().unwrap().executions.is_empty());
 }
 #[test]
-// Test: result sets completion only after cli zero.
+// 테스트 · result sets completion only after cli zero
 fn result_sets_completion_only_after_cli_zero() {
     let (directory, manager) = setup();
     manager.upsert(None, input(directory.path())).unwrap();
@@ -122,7 +122,7 @@ fn result_sets_completion_only_after_cli_zero() {
     assert_eq!(manager.snapshot().unwrap().executions.len(), 1);
 }
 #[test]
-// Test: simultaneous due jobs launch once each.
+// 테스트 · simultaneous due jobs launch once each
 fn simultaneous_due_jobs_launch_once_each() {
     let (directory, mut manager) = setup();
     let launches = Arc::new(std::sync::atomic::AtomicUsize::new(0));
@@ -150,29 +150,28 @@ fn simultaneous_due_jobs_launch_once_each() {
     assert_eq!(manager.snapshot().unwrap().executions.len(), 2);
 }
 #[test]
-// Test: changed future time cannot launch from stale due list.
+// 테스트 · changed future time cannot launch from stale due list
 fn changed_future_time_cannot_launch_from_stale_due_list() {
     let (directory, manager) = setup();
     manager.upsert(None, input(directory.path())).unwrap();
     let id = manager.snapshot().unwrap().schedules[0].id.clone();
-    assert!(manager.launch(&id, false).is_err());
+    assert!(!manager.launch(&id, false).unwrap());
     assert!(manager.snapshot().unwrap().executions.is_empty());
 }
 #[test]
-// Test: persistence failure does not automatically retry launch.
+// 테스트 · persistence failure does not automatically retry launch
 fn persistence_failure_does_not_automatically_retry_launch() {
     let (directory, manager) = setup();
     manager.upsert(None, input(directory.path())).unwrap();
     let id = manager.snapshot().unwrap().schedules[0].id.clone();
     let path = manager.repository.root.join("executions.json");
-    std::fs::remove_file(&path).unwrap();
     std::fs::create_dir(&path).unwrap();
     assert!(manager.launch(&id, true).is_err());
     assert_failed_execution(&manager);
     dispatch_due(&manager);
     assert_eq!(manager.snapshot().unwrap().executions.len(), 1);
 }
-// Test: assert failed execution.
+// 테스트 · assert failed execution
 fn assert_failed_execution(manager: &SchedulerManager) {
     let state = manager.snapshot().unwrap();
     assert_eq!(state.schedules[0].status, ScheduleStatus::Failed);
@@ -180,30 +179,156 @@ fn assert_failed_execution(manager: &SchedulerManager) {
     assert_eq!(state.executions[0].status, ExecutionStatus::Failed);
 }
 #[test]
-// Test: idle poll does not write or request refresh.
+// 테스트 · idle poll does not write or request refresh
 fn idle_poll_does_not_write_or_request_refresh() {
     let (_directory, manager) = setup();
     let path = manager.repository.root.join("schedules.json");
-    std::fs::remove_file(&path).unwrap();
+    assert!(!path.exists());
     let outcome = manager.tick(Utc::now(), false).unwrap();
     assert!(!outcome.changed);
     assert!(outcome.due.is_empty());
     assert!(!path.exists());
 }
 #[test]
-// Test: settings change does not rewrite schedule backup.
+// 테스트 · settings change does not rewrite schedule backup
 fn settings_change_does_not_rewrite_schedule_backup() {
     let (directory, manager) = setup();
     manager.upsert(None, input(directory.path())).unwrap();
-    let path = manager.repository.root.join("schedules.json.bak");
+    let path = manager.repository.root.join("schedules.json");
     let previous = std::fs::read(&path).unwrap();
+    assert!(!path.with_extension("json.bak").exists());
     let mut settings = manager.current_settings().unwrap();
     settings.theme = "dark".into();
-    manager.settings(settings).unwrap();
-    assert_eq!(std::fs::read(path).unwrap(), previous);
+    manager.settings((&settings).into()).unwrap();
+    assert_eq!(std::fs::read(&path).unwrap(), previous);
+    assert!(!path.with_extension("json.bak").exists());
+}
+
+#[test]
+// 테스트 · 취소한 예약의 즉시 실행 차단
+fn canceled_schedule_cannot_be_run_manually() {
+    let (directory, manager) = setup();
+    manager.upsert(None, input(directory.path())).unwrap();
+    let id = manager.snapshot().unwrap().schedules[0].id.clone();
+    manager.action(id.clone(), "cancel").unwrap();
+
+    assert!(manager.launch(&id, true).is_err());
+    assert!(manager.snapshot().unwrap().executions.is_empty());
+}
+
+#[test]
+// 테스트 · 이력 기반 대기 상태 복구
+fn restart_repairs_a_pending_status_when_history_already_finished() {
+    let (directory, manager) = setup();
+    manager.upsert(None, input(directory.path())).unwrap();
+    let mut execution = ExecutionRecord::new(&manager.snapshot().unwrap().schedules[0]);
+    execution.status = ExecutionStatus::Completed;
+    execution.ended_at = Some(Utc::now());
+    manager
+        .repository
+        .save("executions.json", &vec![execution])
+        .unwrap();
+
+    let reopened = SchedulerManager::open(manager.repository.clone()).unwrap();
+    assert_eq!(
+        reopened.snapshot().unwrap().schedules[0].status,
+        ScheduleStatus::Completed
+    );
+}
+
+#[test]
+// 테스트 · 요약과 상세 프롬프트 분리
+fn overview_excludes_saved_prompts() {
+    let (directory, manager) = setup();
+    manager.upsert(None, input(directory.path())).unwrap();
+    let schedule = manager.snapshot().unwrap().schedules.remove(0);
+    let execution = ExecutionRecord::new(&schedule);
+    let id = execution.id.clone();
+    manager.state.lock().unwrap().executions.push(execution);
+
+    let overview = serde_json::to_value(manager.overview(20).unwrap()).unwrap();
+    assert!(overview["schedules"][0].get("prompt").is_none());
+    assert!(overview["executions"][0].get("prompt").is_none());
+    assert_eq!(
+        manager.schedule_details(&schedule.id).unwrap().input.prompt,
+        schedule.input.prompt
+    );
+    let prompt = manager.execution_prompt(&id).unwrap();
+    let value = serde_json::to_value(prompt).unwrap();
+    assert_eq!(
+        value,
+        serde_json::json!({"source": "recorded", "text": schedule.input.prompt})
+    );
+}
+
+#[test]
+// 테스트 · 요약에서 최근 요청 범위만 반환
+fn overview_includes_only_requested_execution_records() {
+    let (directory, manager) = setup();
+    manager.upsert(None, input(directory.path())).unwrap();
+    let schedule = manager.snapshot().unwrap().schedules.remove(0);
+    let mut state = manager.state.lock().unwrap();
+    for name in ["이전", "최근", "최신"] {
+        let mut execution = ExecutionRecord::new(&schedule);
+        execution.name = name.into();
+        state.executions.push(execution);
+    }
+    drop(state);
+
+    let limited = serde_json::to_value(manager.overview(2).unwrap()).unwrap();
+    let names: Vec<_> = limited["executions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|record| record["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        (limited["has_more_executions"].as_bool(), names),
+        (Some(true), vec!["최근", "최신"])
+    );
+
+    let full = serde_json::to_value(manager.overview(20).unwrap()).unwrap();
+    assert_eq!(
+        (
+            full["has_more_executions"].as_bool(),
+            full["executions"].as_array().unwrap().len()
+        ),
+        (Some(false), 3)
+    );
+}
+
+#[test]
+// 테스트 · 늦게 소비한 자동 실행 요청 차단
+fn stale_due_job_cannot_start_after_its_grace_period() {
+    let (directory, manager) = setup();
+    manager.upsert(None, input(directory.path())).unwrap();
+    let id = {
+        let mut state = manager.state.lock().unwrap();
+        state.schedules[0].input.scheduled_at = Utc::now() - chrono::Duration::seconds(10);
+        state.schedules[0].id.clone()
+    };
+    assert!(!manager.launch(&id, false).unwrap());
+    assert!(manager.snapshot().unwrap().executions.is_empty());
+    let outcome = manager.tick(Utc::now(), false).unwrap();
+    assert!(outcome.changed);
+    assert_eq!(
+        manager.snapshot().unwrap().schedules[0].status,
+        ScheduleStatus::Missed
+    );
+}
+
+#[test]
+// 테스트 · 이력이 없는 출력 접근 차단
+fn output_access_requires_an_execution_record() {
+    let (_directory, manager) = setup();
+    let id = uuid::Uuid::new_v4().to_string();
+    let output = manager.repository.run_path(&id, "output").unwrap();
+    std::fs::write(output, "test output").unwrap();
+    assert!(manager.execution_output(&id, None).is_err());
+    assert!(manager.open_execution_output(&id, true).is_err());
 }
 #[test]
-// Test: worker startup can observe state and cannot overwrite completion.
+// 테스트 · worker startup can observe state and cannot overwrite completion
 fn worker_startup_can_observe_state_and_cannot_overwrite_completion() {
     let (directory, mut manager) = setup();
     let owner = Arc::new(Mutex::new(std::sync::Weak::<SchedulerManager>::new()));
@@ -237,7 +362,7 @@ fn worker_startup_can_observe_state_and_cannot_overwrite_completion() {
 }
 
 #[test]
-// Test: delete execution preserves schedule and removes saved output.
+// 테스트 · delete execution preserves schedule and removes saved output
 fn delete_execution_preserves_schedule_and_removes_saved_output() {
     let (directory, manager) = setup();
     manager.upsert(None, input(directory.path())).unwrap();
@@ -262,7 +387,7 @@ fn delete_execution_preserves_schedule_and_removes_saved_output() {
 }
 
 #[test]
-// Test: delete running execution is rejected.
+// 테스트 · delete running execution is rejected
 fn delete_running_execution_is_rejected() {
     let (directory, manager) = setup();
     manager.upsert(None, input(directory.path())).unwrap();
@@ -280,7 +405,7 @@ fn delete_running_execution_is_rejected() {
 }
 
 #[test]
-// Test: duplicate names survive restart and actions use ids.
+// 테스트 · duplicate names survive restart and actions use ids
 fn duplicate_names_survive_restart_and_actions_use_ids() {
     let (directory, manager) = setup();
     let mut first = input(directory.path());

@@ -1,5 +1,20 @@
-import { labels } from "../lib/time";
-// UI: 상태 표시.
-export function StatusBadge({ status }: { status: string }) {
-  return <span className={"badge " + status}>{labels[status] ?? status}</span>;
+import type { ExecutionRecord, Status } from "../types";
+
+type BadgeStatus = Status | ExecutionRecord["status"];
+
+const labels: Record<BadgeStatus, string> = {
+  pending: "예정",
+  launching: "시작 중",
+  launched: "실행 중",
+  completed: "완료",
+  failed: "실패",
+  canceled: "취소됨",
+  missed: "실행 놓침",
+  unknown: "결과 확인 중",
+  tracking_unavailable: "결과 확인 불가",
+};
+
+// UI · 예약과 실행 상태 표시
+export function StatusBadge({ status }: { status: BadgeStatus }) {
+  return <span className={"badge " + status}>{labels[status]}</span>;
 }

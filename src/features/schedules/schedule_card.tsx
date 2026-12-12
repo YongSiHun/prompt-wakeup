@@ -1,80 +1,83 @@
-import { tasks } from "../../services/tasks";
-import { ConfirmButton } from "../../components/confirm_button";
 import { memo } from "react";
-import { useAppStore } from "../../stores/app_store";
-import { useNow } from "../../hooks/use_now";
+import { ConfirmButton } from "../../components/confirm_button";
 import { StatusBadge } from "../../components/status_badge";
+import { useNow } from "../../hooks/use_now";
 import { formatTime, remaining } from "../../lib/time";
-import type { Schedule } from "../../types";
+import { useAppStore } from "../../stores/app_store";
+import type { ScheduleSummary } from "../../types";
+import { cliLabels } from "../ai_clis/cli_service";
+
 type CardProps = {
-  schedule: Schedule;
-  onEdit: (schedule: Schedule) => void;
+  schedule: ScheduleSummary;
+  onEdit: (id: string) => void;
 };
-// UI: 대기 예약.
+
+// UI · 예정된 예약 정보와 동작
 export const ScheduleCard = memo(function ScheduleCard({
   schedule,
   onEdit,
 }: CardProps) {
   return (
     <article className="schedule-card">
-      <div className="card-title">
-        <h3>{schedule.name}</h3>
+      <div className="item-title">
+        <h2>{schedule.name}</h2>
         <StatusBadge status={schedule.status} />
       </div>
-      <div className="meta">
-        <span>{schedule.cli.toUpperCase()}</span>
-        <span title={schedule.working_directory}>
+      <div className="schedule-meta">
+        <span className="cli-tag">{cliLabels[schedule.cli]}</span>
+        <code title={schedule.working_directory}>
           {schedule.working_directory}
-        </span>
+        </code>
       </div>
       <div className="card-bottom">
-        <div>
+        <div className="schedule-clock">
           <time dateTime={schedule.scheduled_at}>
             {formatTime(schedule.scheduled_at)}
           </time>
-          <Countdown value={schedule.scheduled_at} />
+          <Countdown timestamp={Date.parse(schedule.scheduled_at)} />
         </div>
         <ScheduleActions schedule={schedule} onEdit={onEdit} />
       </div>
     </article>
   );
 });
-// UI: 남은 시간.
-function Countdown({ value }: { value: string }) {
-  const now = useNow();
-  return (
-    <small>
-      {remaining(value, now)}
-      {Date.parse(value) > now && " 남음"}
-    </small>
-  );
+
+// 시각 · 예약까지 남은 시간 표시
+function Countdown({ timestamp }: { timestamp: number }) {
+  const text = useNow((now) => remaining(timestamp, now));
+  return <span className="countdown">{text}</span>;
 }
-// UI: 예약 수정·실행·취소.
+
+// UI · 예약 수정, 취소 및 즉시 실행
 function ScheduleActions({ schedule, onEdit }: CardProps) {
-  const busy = useAppStore((state) => state.busy);
+  const changeSchedule = useAppStore.getState().changeSchedule;
   return (
     <div className="actions">
-      <button disabled={busy} onClick={() => onEdit(schedule)}>
+      <button
+        type="button"
+        aria-label={schedule.name + " 예약 수정"}
+        onClick={() => onEdit(schedule.id)}
+      >
         수정
       </button>
       <ConfirmButton
-        label="지금 실행"
-        dialogTitle="예약을 지금 실행할까요?"
+        label="예약 취소"
+        ariaLabel={schedule.name + " 예약 취소"}
+        dialogTitle="예약을 취소할까요?"
+        cancelLabel="예약 유지"
         name={schedule.name}
-        description="예약 시각을 기다리지 않고 지금 실행합니다."
-        disabled={busy}
-        destructive={false}
-        onConfirm={() => tasks.changeSchedule(schedule.id, "run")}
+        description="지정한 시각에 이 작업을 실행하지 않습니다."
+        onConfirm={() => changeSchedule(schedule.id, "cancel")}
       />
       <ConfirmButton
-        label="취소"
-        dialogTitle="예약을 취소할까요?"
-        confirmLabel="예약 취소"
+        label="지금 실행"
+        ariaLabel={schedule.name + " 지금 실행"}
+        dialogTitle="이 작업을 지금 실행할까요?"
         cancelLabel="돌아가기"
         name={schedule.name}
-        description="예약을 취소하면 정해진 시각에 프롬프트가 실행되지 않습니다."
-        disabled={busy}
-        onConfirm={() => tasks.changeSchedule(schedule.id, "cancel")}
+        description="지금 실행한 작업은 예약 시각에 다시 실행하지 않습니다."
+        destructive={false}
+        onConfirm={() => changeSchedule(schedule.id, "run")}
       />
     </div>
   );

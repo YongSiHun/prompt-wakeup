@@ -8,7 +8,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-// macOS: Recover the login PATH when launched from Finder.
+// macOS · Recover the login PATH when launched from Finder
 pub(super) fn path() -> &'static OsString {
     static PATH: OnceLock<OsString> = OnceLock::new();
     PATH.get_or_init(|| {
@@ -18,7 +18,7 @@ pub(super) fn path() -> &'static OsString {
     })
 }
 
-// CLI: Also search beside a manually selected executable for its runtime.
+// CLI · Also search beside a manually selected executable for its runtime
 pub(super) fn configure(command: &mut Command, executable: &Path) -> Result<()> {
     let parent = executable.parent().into_iter().map(Path::to_path_buf);
     let search = std::env::join_paths(parent.chain(std::env::split_paths(path()))).map_err(err)?;
@@ -26,7 +26,7 @@ pub(super) fn configure(command: &mut Command, executable: &Path) -> Result<()> 
     Ok(())
 }
 
-// PATH: Preserve priority, excluding duplicates and relative directories.
+// PATH · Preserve priority, excluding duplicates and relative directories
 fn merge_paths(
     login: &std::ffi::OsStr,
     inherited: &std::ffi::OsStr,
@@ -44,7 +44,7 @@ fn merge_paths(
     std::env::join_paths(paths).ok()
 }
 
-// macOS: Query PATH with a fixed command and no user input.
+// macOS · Query PATH with a fixed command and no user input
 fn login_path() -> Option<OsString> {
     let shell = std::env::var_os("SHELL")
         .map(PathBuf::from)
@@ -72,7 +72,7 @@ fn login_path() -> Option<OsString> {
     parse_path(&bytes)
 }
 
-// macOS: Bound the wait for unresponsive shell startup scripts.
+// macOS · Bound the wait for unresponsive shell startup scripts
 fn wait_for_shell(child: &mut Child) -> bool {
     let started = Instant::now();
     while started.elapsed() < Duration::from_secs(5) {
@@ -85,7 +85,7 @@ fn wait_for_shell(child: &mut Child) -> bool {
     false
 }
 
-// PATH: Preserve raw path bytes separately from shell startup messages.
+// PATH · Preserve raw path bytes separately from shell startup messages
 fn parse_path(bytes: &[u8]) -> Option<OsString> {
     use std::os::unix::ffi::OsStringExt;
     let value = bytes.split(|byte| *byte == 0).nth(1)?;
@@ -97,6 +97,7 @@ mod tests {
     use super::*;
 
     #[test]
+    // 테스트 · 로그인 PATH와 셸 출력 구분
     fn login_path_preserves_spaces_and_ignores_shell_messages() {
         assert_eq!(
             parse_path(b"welcome\n\0/Users/test user/.nvm/bin:/usr/bin\0goodbye\n"),
@@ -107,6 +108,7 @@ mod tests {
     }
 
     #[test]
+    // 테스트 · 로그인 PATH 우선순위와 절대 경로
     fn path_keeps_login_priority_and_excludes_working_directory() {
         let merged = merge_paths(
             "/custom/node/bin:/usr/bin".as_ref(),
@@ -118,6 +120,7 @@ mod tests {
     }
 
     #[test]
+    // 테스트 · 수동 연결 디렉터리의 런타임 조회
     fn manual_cli_directory_is_available_to_env_shebang() {
         let directory = tempfile::tempdir().unwrap();
         let cli = directory.path().join("codex");

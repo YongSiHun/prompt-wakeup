@@ -2829,6 +2829,7 @@ dependencies = [
  "dirs 6.0.0",
  "hex",
  "hmac",
+ "libc",
  "rand",
  "serde",
  "serde_json",

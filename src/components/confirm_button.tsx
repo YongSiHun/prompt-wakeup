@@ -1,8 +1,8 @@
 import { useState } from "react";
+import { useOperation } from "../hooks/use_operation";
 import { Modal, ModalCancelButton } from "./modal";
-import { useAppStore } from "../stores/app_store";
 
-// UI: 비동기 동작 확인·중복 실행 방지.
+// UI · 확인이 필요한 작업의 공통 버튼
 export function ConfirmButton({
   name,
   description,
@@ -10,8 +10,6 @@ export function ConfirmButton({
   dialogTitle,
   confirmLabel = label,
   cancelLabel = "취소",
-  disabled,
-  title,
   ariaLabel,
   destructive = true,
   onConfirm,
@@ -22,55 +20,60 @@ export function ConfirmButton({
   dialogTitle: string;
   confirmLabel?: string;
   cancelLabel?: string;
-  disabled?: boolean;
-  title?: string;
   ariaLabel?: string;
   destructive?: boolean;
-  onConfirm: () => Promise<boolean>;
+  onConfirm: () => Promise<void>;
 }) {
   const [confirming, setConfirming] = useState(false);
-  const [busy, setBusy] = useState(false);
-  // IPC: 성공 시 닫고 실패 시 입력 유지.
-  async function confirm() {
-    setBusy(true);
-    try {
-      if (await onConfirm()) setConfirming(false);
-    } catch (error) {
-      useAppStore.getState().setError(String(error));
-    } finally {
-      setBusy(false);
-    }
+  const { busy, error, run, clearError } = useOperation();
+
+  // 작업 · 확인된 요청 실행
+  function confirm() {
+    return run(async () => {
+      await onConfirm();
+      setConfirming(false);
+    });
   }
+
   return (
     <>
       <button
-        className={destructive ? "danger" : undefined}
-        disabled={disabled || busy}
-        title={title}
+        type="button"
+        className={destructive ? "danger-quiet" : undefined}
         aria-label={ariaLabel}
-        onClick={() => setConfirming(true)}
+        onClick={() => {
+          clearError();
+          setConfirming(true);
+        }}
       >
         {label}
       </button>
       {confirming && (
         <Modal
           title={dialogTitle}
-          confirmDismiss={false}
-          dismissDisabled={disabled || busy}
+          dismissDisabled={busy}
           onClose={() => setConfirming(false)}
         >
-          <p>{name}</p>
-          <p className="hint">{description}</p>
-          <footer>
-            <ModalCancelButton disabled={disabled || busy} autoFocus>
+          <div className="modal-message">
+            <p className="confirmation-name">{name}</p>
+            <p>{description}</p>
+            {error && (
+              <p className="notice error" role="alert">
+                {error}
+              </p>
+            )}
+          </div>
+          <footer className="modal-actions">
+            <ModalCancelButton disabled={busy} data-autofocus>
               {cancelLabel}
             </ModalCancelButton>
             <button
+              type="button"
               className={destructive ? "danger" : "primary"}
-              disabled={disabled || busy}
+              disabled={busy}
               onClick={() => void confirm()}
             >
-              {busy ? label + " 중…" : confirmLabel}
+              {busy ? "처리 중…" : confirmLabel}
             </button>
           </footer>
         </Modal>

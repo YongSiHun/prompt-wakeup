@@ -6,17 +6,14 @@ use crate::{
 use chrono::{Duration, Utc};
 use hmac::{Hmac, Mac};
 use sha2::Sha256;
-use std::{
-    fs::{self, OpenOptions},
-    io::Write,
-};
+use std::{fs::OpenOptions, io::Write};
 
 #[derive(serde::Serialize, serde::Deserialize)]
 struct SignedTicket {
     payload: String,
     signature: String,
 }
-// 실행: 서명된 요청 준비.
+// 실행 · 서명된 요청 준비
 pub(super) fn prepare(repository: &StorageRepository, schedule: &Schedule, id: &str) -> Result<()> {
     SecurityValidator::input(&schedule.input, false)?;
     let ticket = Ticket {
@@ -34,28 +31,31 @@ pub(super) fn prepare(repository: &StorageRepository, schedule: &Schedule, id: &
     atomic(&repository.run_path(id, "ticket")?, &signed)
 }
 
-// 보안: HMAC 키 구성.
+// 보안 · HMAC 키 구성
 fn new_mac(repository: &StorageRepository, create: bool) -> Result<Hmac<Sha256>> {
     Hmac::<Sha256>::new_from_slice(&repository.key(create)?).map_err(err)
 }
 
-// I/O: 저장 데이터 읽기.
+// I/O · 저장 데이터 읽기
 pub(super) fn read(repository: &StorageRepository, id: &str) -> Result<Ticket> {
-    let bytes = fs::read(repository.run_path(id, "ticket")?).map_err(err)?;
+    // JSON 이중 인코딩을 고려해 프롬프트 제한보다 큰 상한을 적용한다.
+    let bytes = repository
+        .read_run_file(id, "ticket", 8 * 1024 * 1024)?
+        .ok_or("실행 요청 파일을 찾을 수 없습니다.")?;
     let signed: SignedTicket = serde_json::from_slice(&bytes).map_err(err)?;
     let mut mac = new_mac(repository, false)?;
     mac.update(signed.payload.as_bytes());
     mac.verify_slice(&hex::decode(signed.signature).map_err(err)?)
-        .map_err(|_| "실행 데이터 무결성 검증 실패")?;
+        .map_err(|_| "실행 요청의 서명이 올바르지 않습니다.")?;
     let ticket: Ticket = serde_json::from_str(&signed.payload).map_err(err)?;
     require(
         ticket.execution_id == id && ticket.expires_at >= Utc::now(),
-        "만료되었거나 올바르지 않은 실행 요청",
+        "만료됐거나 유효하지 않은 실행 요청입니다.",
     )?;
     Ok(ticket)
 }
 
-// 실행: 중복 시작 차단.
+// 실행 · 중복 시작 차단
 pub(super) fn claim(repository: &StorageRepository, id: &str) -> Result<()> {
     let mut claim = OpenOptions::new()
         .write(true)

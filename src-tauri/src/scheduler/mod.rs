@@ -1,6 +1,8 @@
 mod poll;
+mod queries;
 mod reconciliation;
-pub mod schedule_service;
+mod schedule_service;
+mod settings_service;
 use crate::{
     execution::{launcher, ExecutionService},
     models::*,
@@ -9,8 +11,11 @@ use crate::{
 };
 use chrono::{DateTime, Utc};
 use poll::PollPlan;
-pub use poll::{recover, TickOutcome};
+pub use poll::TickOutcome;
+pub use queries::{AppSnapshot, SavedPrompt};
 use schedule_service::ScheduleService;
+pub use settings_service::Preferences;
+use settings_service::SettingsService;
 use std::sync::{
     atomic::{AtomicBool, AtomicI64, Ordering},
     Arc, Mutex, MutexGuard,
@@ -18,68 +23,74 @@ use std::sync::{
 
 type JobLaunch = dyn Fn(&str) -> Result<()> + Send + Sync;
 pub struct SchedulerManager {
-    pub repository: StorageRepository,
-    pub state: Mutex<Snapshot>,
-    pub stopping: AtomicBool,
+    repository: StorageRepository,
+    state: Mutex<Snapshot>,
+    stopping: AtomicBool,
+    dirty: AtomicBool,
     job_launcher: Arc<JobLaunch>,
     probe_interval: AtomicI64,
     retention_interval: AtomicI64,
 }
 impl SchedulerManager {
-    // I/O: 저장소·파일 열기.
+    // 초기화 · 예약 복구와 저장 상태 준비
     pub fn open(repository: StorageRepository) -> Result<Arc<Self>> {
-        let mut state = repository.snapshot()?;
-        recover(&mut state, Utc::now());
-        repository.save("executions.json", &state.executions)?;
-        repository.save("schedules.json", &state.schedules)?;
+        let original = repository.snapshot()?;
+        SettingsService::validate(&original.settings)?;
+        let mut state = original.clone();
+        poll::recover(&mut state, Utc::now());
+        repository.save_changes(&original, &state)?;
         repository.key(true)?;
         Ok(Arc::new(Self {
             repository,
             state: Mutex::new(state),
             stopping: AtomicBool::new(false),
+            dirty: AtomicBool::new(false),
             job_launcher: Arc::new(launcher::launch),
             probe_interval: AtomicI64::new(i64::MIN),
             retention_interval: AtomicI64::new(i64::MIN),
         }))
     }
-    // 상태: 공유 잠금.
+    // 상태 · 공유 잠금
     fn lock(&self) -> Result<MutexGuard<'_, Snapshot>> {
-        self.state.lock().map_err(|_| "상태 잠금 오류".into())
+        self.state
+            .lock()
+            .map_err(|_| "예약 상태에 접근할 수 없습니다.".into())
     }
-    // 조회: 현재 상태 복제.
-    pub fn snapshot(&self) -> Result<Snapshot> {
+    #[cfg(test)]
+    // 테스트 · 전체 상태 복제
+    fn snapshot(&self) -> Result<Snapshot> {
         Ok(self.lock()?.clone())
     }
-    // 조회: CLI 탐지용 설정.
-    pub fn current_settings(&self) -> Result<Settings> {
+    // 조회 · 현재 환경 설정 복제
+    fn current_settings(&self) -> Result<Settings> {
         Ok(self.lock()?.settings.clone())
     }
-    // 상태: 종료 요청 여부.
+    // 상태 · 종료 요청 여부
     pub fn is_stopping(&self) -> bool {
         self.stopping.load(Ordering::SeqCst)
     }
-    // 상태: 저장 성공 후 변경 반영.
+    // 상태 · 저장 성공 후 변경 반영
     fn edit_state(&self, edit: impl FnOnce(&mut Snapshot) -> Result<()>) -> Result<()> {
         let mut guard = self.lock()?;
         let mut next = guard.clone();
         edit(&mut next)?;
-        self.repository.save_changes(&guard, &next)?;
+        self.persist(&guard, &next)?;
         *guard = next;
         Ok(())
     }
-    // 상태: ID별 예약 저장.
+    // 상태 · ID별 예약 저장
     pub fn upsert(&self, id: Option<String>, input: ScheduleInput) -> Result<()> {
         ScheduleService::validate(&input)?;
         self.edit_state(|state| ScheduleService::upsert(state, id, input))
     }
-    // 상태: 예약 동작 분기.
+    // 상태 · 예약 동작 분기
     pub fn action(&self, id: String, action: &str) -> Result<()> {
         if action == "run" {
-            return self.launch(&id, true);
+            return self.launch(&id, true).map(|_| ());
         }
         self.edit_state(|state| ScheduleService::action(state, &id, action))
     }
-    // IPC: 완료 이력·출력 삭제.
+    // IPC · 완료 이력·출력 삭제
     pub fn delete_execution(&self, id: &str) -> Result<()> {
         self.edit_state(|state| {
             let execution = find_execution(state, id)?;
@@ -93,56 +104,76 @@ impl SchedulerManager {
         self.repository.remove_run(id);
         Ok(())
     }
-    // 설정: CLI 경로 보존·저장.
-    pub fn settings(&self, settings: Settings) -> Result<()> {
-        crate::storage::settings_service::SettingsService::validate(&settings)?;
-        self.edit_state(|state| {
-            let mut settings = settings;
-            settings.custom_cli_paths = state.settings.custom_cli_paths.clone();
-            state.settings = settings;
-            Ok(())
-        })
+    // 설정 · 사용자 환경 설정 갱신
+    pub fn settings(&self, settings: Preferences) -> Result<()> {
+        self.update_settings(|previous| SettingsService::update(previous, settings))
     }
-    // 설정: CLI 경로 보존.
-    pub fn remember_cli(&self, kind: CliKind, path: String) -> Result<()> {
-        self.edit_state(|state| {
-            state
-                .settings
+
+    // CLI · 현재 설정 기준 실행 파일 검색
+    pub fn detect_clis(&self) -> Result<Vec<CliInfo>> {
+        Ok(crate::ai_cli::detect(&self.current_settings()?))
+    }
+
+    // CLI · 검증된 연결 경로 저장
+    pub fn register_cli(&self, kind: CliKind, path: String) -> Result<CliInfo> {
+        let info = crate::ai_cli::inspect(kind, path);
+        if let Some(error) = &info.validation_error {
+            return Err(error.clone());
+        }
+        self.update_settings(|previous| {
+            let mut settings = previous.clone();
+            settings
                 .custom_cli_paths
-                .insert(kind.name().into(), path);
-            Ok(())
-        })
+                .insert(kind.name().into(), info.executable_path.clone());
+            Ok(settings)
+        })?;
+        Ok(info)
     }
-    // 실행: 작업 프로세스 시작.
-    pub fn launch(&self, id: &str, manual: bool) -> Result<()> {
-        let (schedule, execution_id) = self.claim(id, manual)?;
-        // OS dialogs and terminal startup must never hold the scheduler state lock.
+
+    // 설정 · 기존 상태를 기준으로 변경 저장
+    fn update_settings(&self, update: impl FnOnce(&Settings) -> Result<Settings>) -> Result<()> {
+        let mut state = self.lock()?;
+        let next = update(&state.settings)?;
+        if next != state.settings {
+            self.repository.save("settings.json", &next)?;
+            state.settings = next;
+        }
+        Ok(())
+    }
+    // 실행 · 예약 선점 후 작업 프로세스 시작
+    pub fn launch(&self, id: &str, manual: bool) -> Result<bool> {
+        let Some((schedule, execution_id)) = self.claim(id, manual)? else {
+            return Ok(false);
+        };
+        // Starting a process outside the lock lets the scheduler observe quick completions.
         let result = ExecutionService::prepare(&self.repository, &schedule, &execution_id)
             .and_then(|_| (self.job_launcher)(&execution_id));
         self.finish_launch(id, &execution_id, &result)?;
-        result
+        result.map(|()| true)
     }
-    // 실행: 중복 시작 차단.
-    fn claim(&self, id: &str, manual: bool) -> Result<(Schedule, String)> {
+
+    // 실행 · 예약 선점과 이력 저장
+    fn claim(&self, id: &str, manual: bool) -> Result<Option<(Schedule, String)>> {
         let mut guard = self.lock()?;
-        require(guard.active && !self.is_stopping(), "종료 중입니다.")?;
+        let Some(index) = ScheduleService::launch_candidate(&guard, id, manual)? else {
+            return Ok(None);
+        };
         let mut next = guard.clone();
-        let schedule = ScheduleService::find(&mut next, id)?;
-        ScheduleService::validate_launch(schedule, manual)?;
+        let schedule = &mut next.schedules[index];
         let selected = schedule.clone();
         schedule.status = ScheduleStatus::Launching;
         let execution = ExecutionRecord::new(&selected);
         let execution_id = execution.id.clone();
         next.executions.push(execution);
-        if let Err(error) = self.repository.save_changes(&guard, &next) {
+        if let Err(error) = self.persist(&guard, &next) {
             record_save_failure(&mut next, id, &execution_id, &error)?;
             *guard = next;
             return Err(error);
         }
         *guard = next;
-        Ok((selected, execution_id))
+        Ok(Some((selected, execution_id)))
     }
-    // 상태: 래퍼 시작 결과 반영.
+    // 상태 · 래퍼 시작 결과 반영
     fn finish_launch(&self, id: &str, execution_id: &str, result: &Result<()>) -> Result<()> {
         let mut guard = self.lock()?;
         let mut next = guard.clone();
@@ -154,11 +185,11 @@ impl SchedulerManager {
         let status = execution.schedule_status();
         ScheduleService::find(&mut next, id)?.status = status;
         remove_failed_ticket(&self.repository, execution_id, result);
-        let saved = self.repository.save_changes(&guard, &next);
+        let saved = self.persist(&guard, &next);
         *guard = next;
         saved
     }
-    // 상태: 예약 감시·만료 정리.
+    // 상태 · 예약 감시·만료 정리
     pub fn tick(&self, now: DateTime<Utc>, gap: bool) -> Result<TickOutcome> {
         let mut guard = self.lock()?;
         let probe = interval_changed(&self.probe_interval, now.timestamp().div_euclid(5));
@@ -168,7 +199,7 @@ impl SchedulerManager {
         if plan.changed() {
             let mut next = guard.clone();
             plan.apply(&mut next);
-            self.repository.save_changes(&guard, &next)?;
+            self.persist(&guard, &next)?;
             *guard = next;
         }
         drop(guard);
@@ -177,36 +208,49 @@ impl SchedulerManager {
             .for_each(|id| self.repository.remove_run(id));
         Ok(outcome)
     }
-    // 상태: 저장 후 감시 종료.
+    // 상태 · 대기 중인 저장과 예약 감시 종료
     pub fn stop(&self) -> Result<()> {
-        let mut guard = self.lock()?;
-        let mut next = guard.clone();
-        next.active = false;
-        self.save(&next)?;
-        *guard = next;
+        let mut state = self.lock()?;
+        if self.dirty.load(Ordering::Relaxed) {
+            self.save(&state)?;
+            self.dirty.store(false, Ordering::Relaxed);
+        }
+        state.active = false;
         self.stopping.store(true, Ordering::SeqCst);
         Ok(())
     }
-    // I/O: 백업·원자적 저장.
+
+    // A partial save is retried from the in-memory state on the next write or exit.
+    fn persist(&self, previous: &Snapshot, next: &Snapshot) -> Result<()> {
+        let saved = if self.dirty.load(Ordering::Relaxed) {
+            self.save(next)
+        } else {
+            self.repository.save_changes(previous, next)
+        };
+        self.dirty.store(saved.is_err(), Ordering::Relaxed);
+        saved
+    }
+
+    // I/O · 예약, 이력 및 설정 전체 저장
     fn save(&self, state: &Snapshot) -> Result<()> {
         self.repository.save("executions.json", &state.executions)?;
         self.repository.save("schedules.json", &state.schedules)?;
         self.repository.save("settings.json", &state.settings)
     }
 }
-// 상태: 주기 변경 감지.
+// 상태 · 주기 변경 감지
 fn interval_changed(interval: &AtomicI64, next: i64) -> bool {
     interval.swap(next, Ordering::Relaxed) != next
 }
-// 조회: ID별 실행 기록.
+// 조회 · ID별 실행 기록
 fn find_execution<'a>(state: &'a mut Snapshot, id: &str) -> Result<&'a mut ExecutionRecord> {
     state
         .executions
         .iter_mut()
         .find(|execution| execution.id == id)
-        .ok_or_else(|| "실행 기록을 찾을 수 없습니다.".into())
+        .ok_or_else(|| "실행 이력을 찾을 수 없습니다.".into())
 }
-// 상태: 실행 전 저장 실패 보존.
+// 상태 · 실행 전 저장 실패 보존
 fn record_save_failure(
     state: &mut Snapshot,
     id: &str,
@@ -218,14 +262,15 @@ fn record_save_failure(
     execution.status = ExecutionStatus::Failed;
     execution.ended_at = Some(Utc::now());
     execution.error = Some(format!(
-        "실행 전 저장 실패로 작업을 시작하지 않았습니다: {error}"
+        "예약 상태를 저장하지 못해 실행이 중단됐습니다. {error}"
     ));
-    state.warnings.push(
-        "저장 실패로 일부 상태는 메모리에만 있습니다. 디스크 공간과 파일 권한을 확인하세요.".into(),
-    );
+    let warning = "변경 사항을 저장하지 못했습니다. 디스크 공간과 데이터 폴더 권한을 확인하세요.";
+    if !state.warnings.iter().any(|message| message == warning) {
+        state.warnings.push(warning.into());
+    }
     Ok(())
 }
-// 상태: 실행 시작·실패 반영.
+// 상태 · 실행 시작·실패 반영
 fn set_launch_result(execution: &mut ExecutionRecord, result: &Result<()>) {
     match result {
         Ok(()) => execution.status = ExecutionStatus::Launched,
@@ -236,7 +281,7 @@ fn set_launch_result(execution: &mut ExecutionRecord, result: &Result<()>) {
         }
     }
 }
-// 실행: 실패 요청 정리.
+// 실행 · 실패 요청 정리
 fn remove_failed_ticket(repository: &StorageRepository, id: &str, result: &Result<()>) {
     if result.is_err() {
         repository.remove_run_file(id, "ticket");

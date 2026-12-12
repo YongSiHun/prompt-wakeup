@@ -15,11 +15,17 @@ AI CLI 예약 실행 앱 · Win/macOS · MIT
 
 ## Stack
 
-- UI: React 19 · TS · Vite 6 · Tailwind CSS 4 · Zustand 5
+- UI: React 19 · TS · Vite 6 · CSS · Zustand 5
 - Desktop: Tauri 2 · Rust · Tokio
 - Data: 로컬 JSON · Serde · Chrono
 - Test: Vitest · Testing Library · Cargo test
 - Quality/CI: ESLint · SonarJS · Prettier · rustfmt · Clippy · GitHub Actions
+
+## 구조
+
+- 화면 계층은 React 컴포넌트와 입력·조회 훅을 담당합니다.
+- 서비스 계층은 Zustand의 작업 흐름과 Rust의 예약·실행·설정 로직을 담당합니다.
+- 데이터 접근 계층은 Tauri IPC 어댑터와 Rust의 JSON 저장소·CLI 프로세스 어댑터를 담당합니다.
 
 ## Dev
 

@@ -7,6 +7,12 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+if (typeof window.PointerEvent === "undefined")
+  Object.defineProperty(window, "PointerEvent", {
+    value: MouseEvent,
+    configurable: true,
+  });
+
 Object.defineProperties(HTMLDialogElement.prototype, {
   showModal: {
     value(this: HTMLDialogElement) {

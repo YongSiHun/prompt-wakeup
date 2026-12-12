@@ -2,13 +2,12 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import { ExecutionFile } from "../../../src/features/executions/execution_file";
-import { makeExecution } from "../../support/fixtures";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 beforeEach(() => vi.mocked(invoke).mockReset());
 it("전체 경로를 표시하고 선택한 기록의 파일·폴더를 연다", async () => {
   const path = "C:/Users/test/AppData/Local/PromptWakeup/runs/run-1.output";
-  vi.mocked(invoke).mockResolvedValueOnce(path).mockResolvedValue(undefined);
-  render(<ExecutionFile record={makeExecution()} />);
+  vi.mocked(invoke).mockResolvedValue(undefined);
+  render(<ExecutionFile id="run-1" name="첫 작업" path={path} />);
   await waitFor(() =>
     expect(screen.getByLabelText("첫 작업 출력 파일 경로").textContent).toBe(
       path,
@@ -34,10 +33,10 @@ it("전체 경로를 표시하고 선택한 기록의 파일·폴더를 연다",
   );
 });
 it("파일 열기 실패를 표시한다", async () => {
-  vi.mocked(invoke)
-    .mockResolvedValueOnce("C:/runs/run-1.output")
-    .mockRejectedValue("파일 없음");
-  render(<ExecutionFile record={makeExecution()} />);
+  vi.mocked(invoke).mockRejectedValue("파일 없음");
+  render(
+    <ExecutionFile id="run-1" name="첫 작업" path="C:/runs/run-1.output" />,
+  );
   await waitFor(() =>
     expect(
       (

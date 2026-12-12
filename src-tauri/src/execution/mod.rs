@@ -9,60 +9,65 @@ use crate::{
 };
 use chrono::Utc;
 use process::execute;
-use std::{
-    fs::{self, OpenOptions},
-    io::Write,
-};
+use std::{fs::OpenOptions, io::Write};
 
 pub struct ExecutionService;
 impl ExecutionService {
-    // 실행: 서명된 요청 준비.
+    // 실행 · 서명된 요청 준비
     pub fn prepare(repository: &StorageRepository, schedule: &Schedule, id: &str) -> Result<()> {
         ticket::prepare(repository, schedule, id)
     }
-    // I/O: 실행 결과·ID 확인.
+    // I/O · 실행 결과·ID 확인
     pub fn result(repository: &StorageRepository, id: &str) -> Result<Option<RunResult>> {
-        let path = repository.run_path(id, "result")?;
-        if !path.exists() {
+        let Some(bytes) = repository.read_run_file(id, "result", 64 * 1024)? else {
             return Ok(None);
-        }
-        let result: RunResult =
-            serde_json::from_slice(&fs::read(path).map_err(err)?).map_err(err)?;
+        };
+        let result: RunResult = serde_json::from_slice(&bytes).map_err(err)?;
         require(result.execution_id == id, "실행 결과 ID 불일치")?;
         Ok(Some(result))
     }
 }
-// 실행: 예약 작업 래퍼.
+// 실행 · 예약 작업 래퍼
 pub fn run_job(id: &str) -> Result<()> {
-    run_job_at(&StorageRepository::open()?, id)
+    run_job_at(&StorageRepository::for_worker()?, id)
 }
-// 실행: 결과·출력 보존.
+// 실행 · 결과·출력 보존
 fn run_job_at(repository: &StorageRepository, id: &str) -> Result<()> {
     let ticket = ticket::read(repository, id)?;
     ticket::claim(repository, id)?;
-    let output = OpenOptions::new()
-        .create_new(true)
-        .write(true)
-        .open(repository.run_path(id, "output")?)
-        .map_err(err)?;
-    let result = execution_result(id, execute(&ticket.schedule, &output));
-    writeln!(
-        &output,
-        "\nPromptWakeup: 상태 {} {}",
-        if result.error.is_none() {
-            "성공"
-        } else {
-            "실패"
-        },
-        result.error.as_deref().unwrap_or("정상 종료")
-    )
-    .map_err(err)?;
-    output.sync_all().map_err(err)?;
+    let result = capture_job(repository, id, &ticket.schedule);
     atomic(&repository.run_path(id, "result")?, &result)?;
     repository.remove_run_file(id, "ticket");
     Ok(())
 }
-// 변환: 실행 결과 기록.
+// 실행 · 출력 파일 열기와 종료 결과 생성
+fn capture_job(repository: &StorageRepository, id: &str, input: &ScheduleInput) -> RunResult {
+    let output = repository.run_path(id, "output").and_then(|path| {
+        OpenOptions::new()
+            .create_new(true)
+            .write(true)
+            .open(path)
+            .map_err(err)
+    });
+    match output {
+        Ok(file) => capture_output(&file, id, input),
+        Err(error) => execution_result(id, Err(format!("출력 파일을 만들 수 없습니다. {error}"))),
+    }
+}
+
+// I/O · 종료 정보 기록과 출력 동기화
+fn capture_output(output: &std::fs::File, id: &str, input: &ScheduleInput) -> RunResult {
+    let mut result = execution_result(id, execute(input, output));
+    let status = result.error.as_deref().unwrap_or("정상 종료");
+    if let Err(error) =
+        writeln!(&*output, "\nPromptWakeup · {status}").and_then(|_| output.sync_all())
+    {
+        result.error = Some(format!("출력을 저장하지 못했습니다. {}", err(error)));
+    }
+    result
+}
+
+// 변환 · 실행 결과 기록
 fn execution_result(id: &str, outcome: Result<Option<i32>>) -> RunResult {
     match outcome {
         Ok(code) => RunResult {
@@ -79,9 +84,10 @@ fn execution_result(id: &str, outcome: Result<Option<i32>>) -> RunResult {
         },
     }
 }
-// CLI: 비정상 종료 안내.
+// CLI · 비정상 종료 안내
 fn cli_error(code: Option<i32>) -> Option<String> {
-    (code != Some(0)).then(|| "CLI가 실패했습니다. 앱 내 터미널에서 인증, 사용량 제한, 네트워크 및 권한 승인 정책을 확인하세요. 자동 재시도하지 않습니다.".into())
+    (code != Some(0))
+        .then(|| "CLI가 오류로 종료됐습니다. 저장된 출력에서 원인을 확인하세요.".into())
 }
 #[cfg(test)]
 mod tests;

@@ -1,102 +1,155 @@
+import { memo, useEffect, useId, useRef, useState } from "react";
 import { ConfirmButton } from "../../components/confirm_button";
-import { useEffect, useRef, useState } from "react";
 import { StatusBadge } from "../../components/status_badge";
-import { useAppStore } from "../../stores/app_store";
-import { tasks } from "../../services/tasks";
 import { formatTime } from "../../lib/time";
+import { useAppStore } from "../../stores/app_store";
 import type { ExecutionRecord } from "../../types";
-import { useExecutionOutput } from "./use_execution_output";
+import { cliLabels } from "../ai_clis/cli_service";
 import { ExecutionFile } from "./execution_file";
 import { ExecutionPrompt } from "./execution_prompt";
+import { useExecutionOutput } from "./use_execution_output";
 
-// UI: 작업 출력·상태.
-export function ExecutionTerminal({
+// UI · 실행 이력 요약과 상세 전환
+export const ExecutionTerminal = memo(function ExecutionTerminal({
   record,
   initiallyExpanded,
 }: {
   record: ExecutionRecord;
   initiallyExpanded: boolean;
 }) {
+  const contentId = useId();
   const [expanded, setExpanded] = useState(initiallyExpanded);
-  const busy = useAppStore((state) => state.busy);
+  const status =
+    record.status === "unknown" && record.ended_at
+      ? "tracking_unavailable"
+      : record.status;
+
   return (
-    <article
-      className="execution-terminal"
-      aria-label={record.name + " 터미널"}
-    >
-      <header className="terminal-heading">
+    <article className="execution-card" aria-label={record.name + " 실행 이력"}>
+      <header className="execution-heading">
         <div>
-          <div className="execution-title">
-            <h3>{record.name}</h3>
-            <StatusBadge status={record.status} />
+          <div className="item-title">
+            <h2>{record.name}</h2>
+            <StatusBadge status={status} />
           </div>
-          <small>
-            {record.cli} · {formatTime(record.started_at)}
-          </small>
+          <p className="hint">
+            {cliLabels[record.cli]} ·{" "}
+            <time dateTime={record.started_at}>
+              {formatTime(record.started_at)}
+            </time>
+          </p>
         </div>
-        <div className="actions">
-          <button
-            aria-expanded={expanded}
-            onClick={() => setExpanded((value) => !value)}
-          >
-            {expanded ? "출력 접기" : "출력 보기"}
-          </button>
-          <ConfirmButton
-            label="삭제"
-            dialogTitle="삭제하시겠습니까?"
-            ariaLabel={record.name + " 실행 결과 삭제"}
-            name={record.name + " 실행 결과"}
-            description="실행 기록과 저장된 프롬프트·출력 파일을 삭제합니다."
-            disabled={busy || !record.ended_at}
-            title={
-              !record.ended_at
-                ? "실행이 끝난 후 삭제할 수 있습니다."
-                : undefined
-            }
-            onConfirm={() => tasks.deleteExecution(record.id)}
-          />
-        </div>
+        <button
+          type="button"
+          className="disclosure"
+          aria-expanded={expanded}
+          aria-controls={contentId}
+          onClick={() => setExpanded(!expanded)}
+        >
+          {expanded ? "상세 접기" : "상세 보기"}
+        </button>
       </header>
-      {expanded && <ExecutionDetails record={record} />}
-      {record.ended_at && <footer>종료 {formatTime(record.ended_at)}</footer>}
-      {record.error && <p className="error">{record.error}</p>}
+      <div id={contentId} hidden={!expanded}>
+        {expanded && <ExecutionDetails record={record} />}
+      </div>
     </article>
+  );
+});
+
+// UI · 이력 오류, 출력 및 프롬프트
+function ExecutionDetails({ record }: { record: ExecutionRecord }) {
+  return (
+    <div className="execution-details">
+      {record.error && <p className="notice error">{record.error}</p>}
+      <ExecutionOutput record={record} />
+      <ExecutionPrompt id={record.id} name={record.name} />
+      <ExecutionFooter record={record} />
+    </div>
   );
 }
 
-function ExecutionDetails({ record }: { record: ExecutionRecord }) {
-  const { output, error } = useExecutionOutput(record);
+// UI · CLI 출력과 스크롤 위치 관리
+function ExecutionOutput({ record }: { record: ExecutionRecord }) {
+  const { output, error, path, truncated, loading, retry } =
+    useExecutionOutput(record);
   const viewport = useRef<HTMLPreElement>(null);
   const follow = useRef(true);
   useEffect(() => {
     if (follow.current && viewport.current)
       viewport.current.scrollTop = viewport.current.scrollHeight;
   }, [output]);
+
+  const emptyMessage = outputPlaceholder(
+    loading,
+    Boolean(error),
+    Boolean(record.ended_at),
+  );
   return (
-    <>
-      <ExecutionPrompt record={record} />
+    <section className="output">
+      <h3>CLI 출력</h3>
+      {truncated && (
+        <p className="hint">
+          최근 256 KiB를 표시합니다. 전체 내용은 출력 파일에서 확인할 수
+          있습니다.
+        </p>
+      )}
       <pre
         ref={viewport}
         className="terminal-output"
         tabIndex={0}
         aria-label={record.name + " 출력"}
-        onScroll={(event) => {
-          const view = event.currentTarget;
+        onScroll={({ currentTarget: view }) => {
           follow.current =
             view.scrollHeight - view.scrollTop - view.clientHeight < 32;
         }}
       >
-        {output ||
-          (record.ended_at
-            ? "저장된 출력이 없습니다."
-            : "출력을 기다리는 중입니다…")}
+        {output || emptyMessage}
       </pre>
       {error && (
-        <p role="alert" className="error">
-          출력을 불러오지 못했습니다: {error}
-        </p>
+        <div role="alert" className="notice error">
+          <span>{error}</span>
+          <button type="button" onClick={retry}>
+            출력 다시 불러오기
+          </button>
+        </div>
       )}
-      <ExecutionFile record={record} />
-    </>
+      {path && <ExecutionFile id={record.id} name={record.name} path={path} />}
+    </section>
+  );
+}
+
+// 문구 · 출력 조회 상태 안내
+function outputPlaceholder(
+  loading: boolean,
+  failed: boolean,
+  finished: boolean,
+) {
+  if (loading) return "출력을 불러오는 중…";
+  if (failed) return "출력을 확인할 수 없습니다.";
+  return finished ? "저장된 출력이 없습니다." : "출력을 기다리는 중…";
+}
+
+// UI · 종료 시각과 이력 삭제
+function ExecutionFooter({ record }: { record: ExecutionRecord }) {
+  if (!record.ended_at) return null;
+  return (
+    <footer className="execution-footer">
+      <div className="hint">
+        종료{" "}
+        <time dateTime={record.ended_at}>{formatTime(record.ended_at)}</time>
+        {record.exit_code !== null && (
+          <span> · 종료 코드 {record.exit_code}</span>
+        )}
+      </div>
+      <ConfirmButton
+        label="삭제"
+        dialogTitle="실행 이력을 삭제할까요?"
+        confirmLabel="이력 삭제"
+        ariaLabel={record.name + " 실행 이력 삭제"}
+        name={record.name}
+        description="실행 목록에서 이력을 지우고 저장된 출력 파일을 삭제합니다."
+        onConfirm={() => useAppStore.getState().deleteExecution(record.id)}
+      />
+    </footer>
   );
 }

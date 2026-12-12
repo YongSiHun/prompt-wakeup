@@ -1,11 +1,11 @@
 {
   "name": "prompt-wakeup",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "private": true,
   "type": "module",
   "packageManager": "yarn@1.22.22",
   "scripts": {
-    "dev": "vite --host 127.0.0.1",
+    "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
@@ -13,8 +13,8 @@
     "lint": "eslint . --max-warnings 0",
     "test:windows": "node --test tests/windows/shim.test.cjs",
     "lint:fix": "eslint . --fix --max-warnings 0",
-    "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format": "prettier --write --ignore-unknown \"**/*\" \"!{artifacts,dist,src-tauri/target,src-tauri/gen}/**\"",
+    "format:check": "prettier --check --ignore-unknown \"**/*\" \"!{artifacts,dist,src-tauri/target,src-tauri/gen}/**\""
   },
   "dependencies": {
     "@tauri-apps/api": "^2.0.0",
@@ -29,9 +29,7 @@
     "@types/react-dom": "^19.2.0",
     "@vitejs/plugin-react": "^4.7.0",
     "typescript": "5.9.3",
-    "vite": "^6.3.5",
-    "tailwindcss": "^4.1.0",
-    "@tailwindcss/vite": "^4.1.0",
+    "vite": "^6.4.6",
     "vitest": "^3.2.0",
     "@testing-library/react": "^16.3.0",
     "jsdom": "^26.1.0",

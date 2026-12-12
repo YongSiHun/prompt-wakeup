@@ -1,9 +1,9 @@
 use super::{blocking, ManagerState};
-use crate::{models::Settings, storage::Result};
+use crate::{scheduler::Preferences, storage::Result};
 
 #[tauri::command]
-// IPC: 설정 검증·저장.
-pub async fn save_settings(manager: ManagerState<'_>, settings: Settings) -> Result<()> {
+// IPC · 앱 환경 설정 저장
+pub async fn save_settings(manager: ManagerState<'_>, settings: Preferences) -> Result<()> {
     let manager = manager.inner().clone();
     blocking(move || manager.settings(settings)).await
 }

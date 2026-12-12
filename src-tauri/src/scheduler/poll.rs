@@ -16,7 +16,7 @@ pub struct PollPlan {
     pub expired: HashSet<String>,
 }
 impl PollPlan {
-    // 상태: 예약 갱신 계획.
+    // 상태 · 예약 갱신 계획
     pub fn build(
         repository: &StorageRepository,
         state: &Snapshot,
@@ -33,7 +33,7 @@ impl PollPlan {
         }
         plan
     }
-    // 조회: 실행 시각 도달 예약.
+    // 조회 · 실행 시각 도달 예약
     fn collect_due(&mut self, state: &Snapshot, now: DateTime<Utc>, gap: bool) {
         for schedule in state
             .schedules
@@ -43,16 +43,16 @@ impl PollPlan {
             self.classify_due(schedule, now, gap);
         }
     }
-    // 상태: 실행·놓침 분류.
+    // 상태 · 실행·놓침 분류
     fn classify_due(&mut self, schedule: &Schedule, now: DateTime<Utc>, gap: bool) {
-        if gap || now - schedule.input.scheduled_at > Duration::seconds(5) {
+        if gap || !ScheduleService::is_on_time(schedule, now) {
             self.statuses
                 .insert(schedule.id.clone(), ScheduleStatus::Missed);
         } else {
             self.due.push(schedule.id.clone());
         }
     }
-    // I/O: 활성 실행 결과 수집.
+    // I/O · 활성 실행 결과 수집
     fn collect_results(
         &mut self,
         repository: &StorageRepository,
@@ -72,7 +72,7 @@ impl PollPlan {
                 .map(|execution| (execution.schedule_id.clone(), execution.schedule_status())),
         );
     }
-    // 조회: 보존 기간 만료 이력.
+    // 조회 · 보존 기간 만료 이력
     fn collect_expired(&mut self, state: &Snapshot, now: DateTime<Utc>) {
         let cutoff = now - Duration::days(state.settings.retention_days.into());
         self.expired = state
@@ -82,18 +82,18 @@ impl PollPlan {
             .map(|execution| execution.id.clone())
             .collect();
     }
-    // 상태: 변경 여부.
+    // 상태 · 변경 여부
     pub fn changed(&self) -> bool {
         !self.statuses.is_empty() || !self.executions.is_empty() || !self.expired.is_empty()
     }
-    // 변환: 감시 결과.
+    // 변환 · 감시 결과
     pub fn outcome(&self) -> TickOutcome {
         TickOutcome {
             due: self.due.clone(),
             changed: self.changed(),
         }
     }
-    // 상태: 변경 계획 반영.
+    // 상태 · 변경 계획 반영
     pub fn apply(&self, state: &mut Snapshot) {
         for schedule in &mut state.schedules {
             self.update_schedule(schedule);
@@ -110,48 +110,70 @@ impl PollPlan {
             replace_execution(execution, &updates);
         }
     }
-    // 상태: 예약 결과 반영.
+    // 상태 · 예약 결과 반영
     fn update_schedule(&self, schedule: &mut Schedule) {
         if let Some(status) = self.statuses.get(&schedule.id) {
             schedule.status = *status;
         }
     }
 }
-// 상태: ID별 실행 결과 반영.
+// 상태 · ID별 실행 결과 반영
 fn replace_execution(execution: &mut ExecutionRecord, updates: &HashMap<&str, &ExecutionRecord>) {
     if let Some(update) = updates.get(execution.id.as_str()) {
         *execution = (**update).clone();
     }
 }
-// 상태: 재시작 복구·중복 실행 방지.
+// 상태 · 재시작 복구·중복 실행 방지
 pub fn recover(state: &mut Snapshot, now: DateTime<Utc>) {
-    let running: HashSet<_> = state
+    // History is written first, so it can also repair stale schedule statuses after an interrupted save.
+    let latest: HashMap<_, _> = state
         .executions
         .iter()
-        .filter(|execution| execution.active())
-        .map(|execution| execution.schedule_id.as_str())
+        .map(|execution| (execution.schedule_id.as_str(), execution))
         .collect();
     for schedule in &mut state.schedules {
-        restore_schedule(schedule, &running, now);
+        restore_schedule(schedule, latest.get(schedule.id.as_str()).copied(), now);
     }
-    drop(running);
     state
         .executions
         .iter_mut()
         .filter(|execution| execution.active())
         .for_each(restore_execution);
 }
-// 상태: 예약 추적·놓침 복구.
-fn restore_schedule(schedule: &mut Schedule, running: &HashSet<&str>, now: DateTime<Utc>) {
-    if running.contains(schedule.id.as_str()) || schedule.status.is_running() {
+// 복구 · 예약과 최신 실행 이력 대조
+fn restore_schedule(
+    schedule: &mut Schedule,
+    execution: Option<&ExecutionRecord>,
+    now: DateTime<Utc>,
+) {
+    if execution.is_some_and(ExecutionRecord::active) {
         schedule.status = ScheduleStatus::Launched;
+        return;
+    }
+    if schedule.status.is_running() {
+        schedule.status =
+            execution.map_or(ScheduleStatus::Failed, ExecutionRecord::schedule_status);
+        return;
+    }
+    if schedule.status == ScheduleStatus::Pending {
+        restore_pending(schedule, execution, now);
+    }
+}
+
+// 복구 · 대기 예약의 실행 여부 판별
+fn restore_pending(
+    schedule: &mut Schedule,
+    execution: Option<&ExecutionRecord>,
+    now: DateTime<Utc>,
+) {
+    if let Some(execution) = execution {
+        schedule.status = execution.schedule_status();
     } else if ScheduleService::is_due(schedule, now) {
         schedule.status = ScheduleStatus::Missed;
     }
 }
-// 상태: 실행 결과 재확인.
+// 상태 · 실행 결과 재확인
 fn restore_execution(execution: &mut ExecutionRecord) {
     execution.status = ExecutionStatus::Unknown;
-    execution.error =
-        Some("앱 재시작으로 진행 상태 확인 중입니다. 자동 재실행하지 않습니다.".into());
+    execution.error = Some("앱이 다시 시작되어 이 작업의 실행 상태를 확인 중입니다.".into());
 }

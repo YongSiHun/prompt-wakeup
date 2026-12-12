@@ -1,58 +1,47 @@
 import { useEffect } from "react";
-import { listen, type UnlistenFn, type Event } from "@tauri-apps/api/event";
+import { errorMessage } from "../lib/errors";
+import { subscribeToApp } from "../services/tasks";
 import { useAppStore } from "../stores/app_store";
-type Subscription = readonly [string, (event: Event<unknown>) => void];
-// IPC: 백엔드 이벤트 정의.
-function subscriptions(
-  navigate: (page: string) => void,
-  requestClose: () => void,
-): Subscription[] {
-  const store = useAppStore.getState();
-  return [
-    ["state-changed", () => void store.refresh()],
-    ["backend-error", (event) => store.setError(String(event.payload))],
-    ["navigate", (event) => navigate(String(event.payload))],
-    ["close-requested", requestClose],
-  ];
-}
-// IPC: 이벤트 등록.
-async function subscribeOne(
-  [name, handler]: Subscription,
-  register: (cleanup: UnlistenFn) => void,
-) {
-  try {
-    register(await listen(name, handler));
-  } catch (error) {
-    useAppStore.getState().setError(String(error));
-  }
-}
-// IPC: 이벤트 구독·해제.
-function subscribeAll(events: Subscription[]) {
-  let disposed = false;
-  const cleanup: UnlistenFn[] = [];
-  // 상태: 구독 해제 함수 보관.
-  function register(unlisten: UnlistenFn) {
-    if (disposed) {
-      unlisten();
-      return;
-    }
-    cleanup.push(unlisten);
-  }
-  events.forEach((event) => void subscribeOne(event, register));
-  return () => {
-    disposed = true;
-    cleanup.forEach((unlisten) => unlisten());
-  };
-}
-// IPC: 초기 조회·이벤트 구독.
+
+// IPC · 이벤트 연결 후 앱 상태 초기화
 export function useBackend(
   navigate: (page: string) => void,
   requestClose: () => void,
 ) {
   useEffect(() => {
     const store = useAppStore.getState();
-    void store.refresh();
-    void store.detect();
-    return subscribeAll(subscriptions(navigate, requestClose));
+    let disposed = false;
+    // IPC · 앱이 열린 동안에만 이벤트 반영
+    function whileMounted<Args extends unknown[]>(
+      handle: (...args: Args) => void,
+    ) {
+      return (...args: Args) => {
+        if (!disposed) handle(...args);
+      };
+    }
+
+    const subscriptions = subscribeToApp({
+      refresh: whileMounted(() => void store.refresh()),
+      reportError: whileMounted((cause: string) =>
+        store.setError(errorMessage(cause)),
+      ),
+      navigate: whileMounted(navigate),
+      requestClose: whileMounted(requestClose),
+    });
+    void Promise.allSettled(subscriptions).then((results) => {
+      if (disposed) return;
+      const failed = results.find((result) => result.status === "rejected");
+      if (failed) store.setError(errorMessage(failed.reason));
+      store.initialize();
+    });
+    return () => {
+      disposed = true;
+      subscriptions.forEach((subscription) => {
+        void subscription.then(
+          (unlisten) => unlisten(),
+          () => {},
+        );
+      });
+    };
   }, [navigate, requestClose]);
 }

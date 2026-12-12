@@ -15,14 +15,23 @@ describe("예약 시각", () => {
     expect(() => utcFromLocal("2030-02-30T12:00:00")).toThrow());
   it("남은 시간과 분을 표시한다", () =>
     expect(
-      remaining("2030-01-01T01:02:03Z", Date.parse("2030-01-01T00:00:00Z")),
-    ).toBe("1시간 2분 3초"));
+      remaining(
+        Date.parse("2030-01-01T01:02:03Z"),
+        Date.parse("2030-01-01T00:00:00Z"),
+      ),
+    ).toBe("1시간 2분 남음"));
   it("지난 시각의 카운트다운을 표시한다", () =>
     expect(
-      remaining("2030-01-01T00:00:00Z", Date.parse("2030-01-01T00:00:01Z")),
-    ).toBe("실행 시각 도달"));
+      remaining(
+        Date.parse("2030-01-01T00:00:00Z"),
+        Date.parse("2030-01-01T00:00:01Z"),
+      ),
+    ).toBe("예약 시각 지남"));
   it("남은 초를 표시한다", () =>
     expect(
-      remaining("2027-01-01T00:00:59Z", Date.parse("2027-01-01T00:00:00Z")),
-    ).toBe("59초"));
+      remaining(
+        Date.parse("2027-01-01T00:00:59Z"),
+        Date.parse("2027-01-01T00:00:00Z"),
+      ),
+    ).toBe("59초 남음"));
 });

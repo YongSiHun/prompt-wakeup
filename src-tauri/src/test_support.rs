@@ -1,7 +1,7 @@
 use crate::models::*;
 use chrono::{DateTime, Utc};
 
-// Test: input.
+// 테스트 · input
 pub(crate) fn input(directory: &std::path::Path) -> ScheduleInput {
     let cli = directory.join(if cfg!(windows) { "codex.cmd" } else { "codex" });
     std::fs::write(&cli, version_fixture()).unwrap();
@@ -19,13 +19,13 @@ pub(crate) fn input(directory: &std::path::Path) -> ScheduleInput {
         local_time: local_time(time),
     }
 }
-// Test: local time.
+// 테스트 · local time
 pub(crate) fn local_time(time: DateTime<Utc>) -> String {
     time.with_timezone(&chrono_tz::Asia::Seoul)
         .format("%Y-%m-%dT%H:%M:%S")
         .to_string()
 }
-// Test: version fixture.
+// 테스트 · version fixture
 fn version_fixture() -> &'static str {
     if cfg!(windows) {
         "@echo off\r\necho fake-cli 1.0\r\nexit /b 0\r\n"
@@ -34,11 +34,11 @@ fn version_fixture() -> &'static str {
     }
 }
 #[cfg(unix)]
-// Test: make executable.
+// 테스트 · make executable
 fn make_executable(path: &std::path::Path) {
     use std::os::unix::fs::PermissionsExt;
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700)).unwrap();
 }
 #[cfg(not(unix))]
-// Test: make executable.
+// 테스트 · make executable
 fn make_executable(_: &std::path::Path) {}

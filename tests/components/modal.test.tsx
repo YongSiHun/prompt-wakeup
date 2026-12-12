@@ -1,4 +1,4 @@
-﻿import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { Modal, ModalCancelButton } from "../../src/components/modal";
 import { resetAppStore } from "../support/app_store";
@@ -8,7 +8,7 @@ it.each(["취소", "Escape", "배경"])(
   (method) => {
     const close = vi.fn();
     render(
-      <Modal title="편집" onClose={close}>
+      <Modal title="편집" onClose={close} confirmDismiss>
         <ModalCancelButton>취소</ModalCancelButton>
       </Modal>,
     );
@@ -21,7 +21,10 @@ it.each(["취소", "Escape", "배경"])(
           dialog,
           new Event("cancel", { bubbles: true, cancelable: true }),
         );
-      else fireEvent.click(dialog, { clientX: -10, clientY: -10 });
+      else {
+        fireEvent.pointerDown(dialog, { clientX: -10, clientY: -10 });
+        fireEvent.click(dialog, { clientX: -10, clientY: -10 });
+      }
     };
     dismiss();
     expect(screen.getByText(/작성 중인 내용이 사라집니다/)).toBeTruthy();
@@ -33,7 +36,6 @@ it.each(["취소", "Escape", "배경"])(
     expect(
       screen.getByRole("heading", { name: "변경 내용을 버릴까요?" }),
     ).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "닫기" })).toBeNull();
   },
 );
 it("처리 중에는 닫기 확인과 닫기를 실행하지 않는다", () => {

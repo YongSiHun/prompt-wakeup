@@ -1,100 +1,126 @@
-import { tasks } from "../../services/tasks";
+import { useState, type FormEvent } from "react";
 import { DirectoryField } from "../../components/directory_field";
-import { CliCatalog } from "../ai_clis/cli_catalog";
-import { useState } from "react";
+import { useOperation } from "../../hooks/use_operation";
 import { useAppStore } from "../../stores/app_store";
-import { CliSelect } from "../ai_clis/cli_select";
-import { availableClis } from "../ai_clis/cli_service";
 import type { Settings } from "../../types";
-// UI: 기본 설정·CLI.
+import { CliCatalog } from "../ai_clis/cli_catalog";
+import { CliSelect } from "../ai_clis/cli_select";
+
+// UI · 기본 환경 설정과 CLI 연결
 export function SettingsPanel() {
-  const store = useAppStore.getState();
-  const clis = useAppStore((state) => state.clis);
-  const busy = useAppStore((state) => state.busy);
-  const [settings, setSettings] = useState<Settings>(store.data!.settings);
-  const defaultCli = availableClis(clis).some(
-    (cli) => cli.kind === settings.default_cli,
-  )
-    ? settings.default_cli
-    : null;
-  const [saved, setSaved] = useState(false);
-  const update = <K extends keyof Settings>(key: K, value: Settings[K]) => {
-    setSaved(false);
-    setSettings((current) => ({ ...current, [key]: value }));
-  };
   return (
-    <section className="settings">
-      <form
-        className="settings-section"
-        onSubmit={async (event) => {
-          event.preventDefault();
-          setSaved(false);
-          setSaved(
-            await tasks.saveSettings({ ...settings, default_cli: defaultCli }),
-          );
-        }}
-      >
-        <div className="section-heading">
-          <h2>기본 설정</h2>
-        </div>
-        <fieldset disabled={busy}>
+    <section className="page">
+      <header className="page-heading">
+        <h1 tabIndex={-1}>설정</h1>
+      </header>
+      <SettingsForm />
+      <CliCatalog />
+    </section>
+  );
+}
+
+// UI · 변경 사항이 있는 환경 설정 저장
+function SettingsForm() {
+  const stored = useAppStore((state) => state.data!.settings);
+  const clis = useAppStore((state) => state.clis);
+  const [changes, setChanges] = useState<Partial<Settings>>({});
+  const [saved, setSaved] = useState(false);
+  const { busy, error, run, clearError } = useOperation();
+  const settings = { ...stored, ...changes };
+  const dirty = (Object.keys(changes) as (keyof Settings)[]).some(
+    (key) => changes[key] !== stored[key],
+  );
+
+  // 입력 · 환경 설정 초안 필드 갱신
+  function update<K extends keyof Settings>(key: K, value: Settings[K]) {
+    setSaved(false);
+    clearError();
+    setChanges((current) => ({ ...current, [key]: value }));
+  }
+
+  // 설정 · 환경 설정 저장과 상태 표시
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!dirty) return;
+    void run(async () => {
+      await useAppStore.getState().saveSettings(settings);
+      setChanges({});
+      setSaved(true);
+    });
+  }
+
+  return (
+    <form className="panel settings-form" onSubmit={submit}>
+      <header className="panel-heading">
+        <h2>기본 설정</h2>
+      </header>
+      <fieldset className="form-fields" disabled={busy}>
+        <div className="field-grid">
           <label>
             기본 AI CLI
             <CliSelect
               clis={clis}
-              value={defaultCli ?? ""}
+              value={settings.default_cli ?? ""}
+              allowSaved
               onChange={(cli) => update("default_cli", cli || null)}
               emptyLabel="선택 안 함"
             />
           </label>
-          <DirectoryField
-            label="기본 작업 폴더"
-            value={settings.default_directory}
-            onChange={(path) => update("default_directory", path)}
-          />
-          <div className="grid">
-            <label>
-              테마
-              <select
-                value={settings.theme}
-                onChange={(event) =>
-                  update("theme", event.target.value as Settings["theme"])
-                }
-              >
-                <option value="system">시스템</option>
-                <option value="light">라이트</option>
-                <option value="dark">다크</option>
-              </select>
-            </label>
-            <label>
-              실행 이력 보관 기간(일)
-              <input
-                type="number"
-                required
-                min="1"
-                max="3650"
-                value={settings.retention_days || ""}
-                onChange={(event) =>
-                  update("retention_days", Number(event.target.value))
-                }
-              />
-            </label>
-          </div>
-        </fieldset>
-        <button className="primary" disabled={busy} type="submit">
-          설정 저장
-        </button>
+          <label>
+            테마
+            <select
+              value={settings.theme}
+              onChange={(event) =>
+                update("theme", event.target.value as Settings["theme"])
+              }
+            >
+              <option value="system">시스템 설정 따르기</option>
+              <option value="light">밝게</option>
+              <option value="dark">어둡게</option>
+            </select>
+          </label>
+        </div>
+        <DirectoryField
+          label="기본 작업 폴더"
+          value={settings.default_directory}
+          onChange={(path) => update("default_directory", path)}
+        />
+        <label className="retention-field">
+          실행 이력 보관 기간
+          <span className="number-field">
+            <input
+              type="number"
+              required
+              min="1"
+              max="3650"
+              value={settings.retention_days || ""}
+              aria-describedby="retention-help"
+              onChange={(event) =>
+                update("retention_days", Number(event.target.value))
+              }
+            />
+            <span aria-hidden="true">일</span>
+          </span>
+        </label>
+        <p id="retention-help" className="hint">
+          보관 기간이 지난 실행 이력과 출력 파일은 자동으로 삭제됩니다.
+        </p>
+        {error && (
+          <p className="notice error" role="alert">
+            {error}
+          </p>
+        )}
+      </fieldset>
+      <footer className="panel-actions">
         {saved && (
           <span role="status" className="save-feedback">
             설정을 저장했습니다.
           </span>
         )}
-      </form>
-      <CliCatalog
-        clis={clis}
-        busy={busy}
-        onDetect={() => void store.detect()}
-      />
-    </section>
+        <button type="submit" className="primary" disabled={busy || !dirty}>
+          {busy ? "저장 중…" : "설정 저장"}
+        </button>
+      </footer>
+    </form>
   );
 }

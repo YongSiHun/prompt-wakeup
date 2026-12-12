@@ -2,7 +2,7 @@ use super::*;
 use crate::test_support::input;
 
 #[test]
-// Test: utc local roundtrip and dst rejection.
+// 테스트 · utc local roundtrip and dst rejection
 fn utc_local_roundtrip_and_dst_rejection() {
     let directory = tempfile::tempdir().unwrap();
     let mut input = input(directory.path());
@@ -12,13 +12,13 @@ fn utc_local_roundtrip_and_dst_rejection() {
     input.scheduled_at = "2027-11-07T05:30:00Z".parse().unwrap();
     assert!(SecurityValidator::input(&input, false)
         .unwrap_err()
-        .contains("DST"));
+        .contains("두 번"));
     input.local_time = "2027-03-14T02:30:00".into();
     assert!(SecurityValidator::input(&input, false).is_err());
 }
 
 #[test]
-// Test: invalid path and empty prompt rejected.
+// 테스트 · invalid path and empty prompt rejected
 fn invalid_path_and_empty_prompt_rejected() {
     let directory = tempfile::tempdir().unwrap();
     let mut input = input(directory.path());
@@ -31,7 +31,7 @@ fn invalid_path_and_empty_prompt_rejected() {
 
 #[cfg(unix)]
 #[test]
-// Test: reject a CLI file without executable permissions.
+// 테스트 · reject a CLI file without executable permissions
 fn cli_requires_unix_execute_permission() {
     use std::os::unix::fs::PermissionsExt;
     let directory = tempfile::tempdir().unwrap();

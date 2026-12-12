@@ -1,90 +1,170 @@
-import { useCallback, useMemo, useState } from "react";
-import { useAppStore } from "../../stores/app_store";
+import { useCallback, useId, useMemo, useState } from "react";
+import { EmptyState } from "../../components/empty_state";
+import { Modal, ModalCancelButton } from "../../components/modal";
+import { StatusBadge } from "../../components/status_badge";
+import { useResource } from "../../hooks/use_resource";
 import { formatTime } from "../../lib/time";
+import { tasks } from "../../services/tasks";
+import { useAppStore } from "../../stores/app_store";
+import type { ScheduleSummary } from "../../types";
+import { cliLabels } from "../ai_clis/cli_service";
 import { ScheduleCard } from "./schedule_card";
 import { ScheduleForm } from "./schedule_form";
-import type { Schedule } from "../../types";
-type Editor = Schedule | "new" | null;
-// UI: 대기 예약 화면.
+
+// 정렬 · 예약 시각 비교
+function byTime(a: ScheduleSummary, b: ScheduleSummary) {
+  return Date.parse(a.scheduled_at) - Date.parse(b.scheduled_at);
+}
+
+// UI · 예정된 예약과 지난 예약
 export function SchedulePage() {
   const schedules = useAppStore((state) => state.data!.schedules);
-  const pending = useMemo(
-    () =>
-      schedules
-        .filter((schedule) => schedule.status === "pending")
-        .sort(
-          (a, b) => Date.parse(a.scheduled_at) - Date.parse(b.scheduled_at),
-        ),
+  const [creating, setCreating] = useState(false);
+  const [editing, setEditing] = useState<string | null>(null);
+  const { upcoming, past } = useMemo(
+    () => ({
+      upcoming: schedules
+        .filter((item) => item.status === "pending")
+        .sort(byTime),
+      past: schedules
+        .filter(
+          (item) => item.status === "canceled" || item.status === "missed",
+        )
+        .sort((a, b) => byTime(b, a)),
+    }),
     [schedules],
   );
-  const [editor, setEditor] = useState<Editor>(null);
-  // UI: 새 예약 열기.
-  const create = useCallback(() => setEditor("new"), []);
-  // UI: 예약 수정 열기.
-  const edit = useCallback((schedule: Schedule) => setEditor(schedule), []);
+
   return (
-    <>
-      <ScheduleList schedules={pending} onCreate={create} onEdit={edit} />
-      {editor && (
-        <ScheduleForm
-          schedule={editor === "new" ? undefined : editor}
-          onClose={() => setEditor(null)}
+    <section className="page">
+      <header className="page-heading">
+        <h1 tabIndex={-1}>예약 작업</h1>
+        <button
+          type="button"
+          className="primary"
+          onClick={() => setCreating(true)}
+        >
+          새 예약
+        </button>
+      </header>
+      <UpcomingSchedules schedules={upcoming} onEdit={setEditing} />
+      {past.length > 0 && <PastSchedules schedules={past} />}
+      {creating && <ScheduleForm onClose={() => setCreating(false)} />}
+      {editing && (
+        <ScheduleEditor
+          key={editing}
+          id={editing}
+          onClose={() => setEditing(null)}
         />
       )}
-    </>
+    </section>
   );
 }
-type ListProps = {
-  schedules: Schedule[];
-  onCreate: () => void;
-  onEdit: (schedule: Schedule) => void;
-};
-// UI: 예약 목록.
-function ScheduleList({ schedules, onCreate, onEdit }: ListProps) {
+
+// UI · 예정된 예약 카드 목록
+function UpcomingSchedules({
+  schedules,
+  onEdit,
+}: {
+  schedules: ScheduleSummary[];
+  onEdit: (id: string) => void;
+}) {
+  if (schedules.length === 0) {
+    return (
+      <EmptyState icon="schedules" title="예정된 작업이 없습니다">
+        <p>새 예약에서 프롬프트와 실행 시각을 지정하세요.</p>
+      </EmptyState>
+    );
+  }
   return (
-    <>
-      <div className="section-heading">
-        <h2>
-          예약 작업 <small>{schedules.length}</small>
-        </h2>
-        {schedules.length > 0 && (
-          <button className="primary" onClick={onCreate}>
-            새 예약
-          </button>
+    <div className="card-list">
+      {schedules.map((schedule) => (
+        <ScheduleCard key={schedule.id} schedule={schedule} onEdit={onEdit} />
+      ))}
+    </div>
+  );
+}
+
+// UI · 취소하거나 놓친 예약 조회
+function PastSchedules({ schedules }: { schedules: ScheduleSummary[] }) {
+  const listId = useId();
+  const [expanded, setExpanded] = useState(false);
+  const [limit, setLimit] = useState(20);
+  return (
+    <section className="panel past-schedules">
+      <button
+        type="button"
+        className="disclosure"
+        aria-expanded={expanded}
+        aria-controls={listId}
+        onClick={() => setExpanded(!expanded)}
+      >
+        취소하거나 놓친 예약{" "}
+        <span className="disclosure-count">{schedules.length}개</span>
+      </button>
+      <div id={listId} hidden={!expanded}>
+        {expanded && (
+          <>
+            <ul className="past-list">
+              {schedules.slice(0, limit).map((schedule) => (
+                <li key={schedule.id}>
+                  <div>
+                    <h3>{schedule.name}</h3>
+                    <p className="hint">
+                      {cliLabels[schedule.cli]} ·{" "}
+                      <time dateTime={schedule.scheduled_at}>
+                        {formatTime(schedule.scheduled_at)}
+                      </time>
+                    </p>
+                  </div>
+                  <StatusBadge status={schedule.status} />
+                </li>
+              ))}
+            </ul>
+            {limit < schedules.length && (
+              <button
+                type="button"
+                className="load-more"
+                onClick={() => setLimit((value) => value + 20)}
+              >
+                이전 예약 더 보기
+              </button>
+            )}
+          </>
         )}
       </div>
-      {schedules.length === 0 ? (
-        <EmptySchedules onCreate={onCreate} />
-      ) : (
-        <div className="schedule-list">
-          <p className="next-time">
-            다음 실행{" "}
-            <time dateTime={schedules[0].scheduled_at}>
-              {formatTime(schedules[0].scheduled_at)}
-            </time>
-          </p>
-          {schedules.map((schedule) => (
-            <ScheduleCard
-              key={schedule.id}
-              schedule={schedule}
-              onEdit={onEdit}
-            />
-          ))}
-        </div>
-      )}
-    </>
+    </section>
   );
 }
-// UI: 빈 예약 안내.
-function EmptySchedules({ onCreate }: { onCreate: () => void }) {
+
+// 조회 · 상세 예약 로드와 수정
+function ScheduleEditor({ id, onClose }: { id: string; onClose: () => void }) {
+  // 조회 · 수정할 예약의 상세 요청
+  const load = useCallback(() => tasks.schedule(id), [id]);
+  const { resource, retry } = useResource(load);
+
+  if (resource.status === "ready")
+    return <ScheduleForm schedule={resource.value} onClose={onClose} />;
+
   return (
-    <div className="empty">
-      <span className="empty-icon">◷</span>
-      <h3>예정된 작업이 없습니다</h3>
-      <p>실행할 프롬프트와 시간을 정해 첫 작업을 예약하세요.</p>
-      <button className="primary" onClick={onCreate}>
-        첫 예약 만들기
-      </button>
-    </div>
+    <Modal title="예약 수정" onClose={onClose}>
+      <div className="modal-message">
+        {resource.status === "loading" ? (
+          <p role="status">예약을 불러오는 중…</p>
+        ) : (
+          <p role="alert" className="notice error">
+            {resource.message}
+          </p>
+        )}
+      </div>
+      <footer className="modal-actions">
+        <ModalCancelButton>돌아가기</ModalCancelButton>
+        {resource.status === "error" && (
+          <button type="button" onClick={retry}>
+            다시 불러오기
+          </button>
+        )}
+      </footer>
+    </Modal>
   );
 }

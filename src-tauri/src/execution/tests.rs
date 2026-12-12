@@ -1,5 +1,5 @@
 use super::*;
-// Test: fixture.
+// 테스트 · fixture
 fn fixture(code: i32) -> (tempfile::TempDir, StorageRepository, ScheduleInput) {
     let directory = tempfile::tempdir().unwrap();
     let repository = StorageRepository::at(directory.path().join("data")).unwrap();
@@ -9,7 +9,7 @@ fn fixture(code: i32) -> (tempfile::TempDir, StorageRepository, ScheduleInput) {
     std::fs::write(&input.cli_path, cli_shim()).unwrap();
     (directory, repository, input)
 }
-// Test: cli shim.
+// 테스트 · cli shim
 fn cli_shim() -> &'static str {
     if cfg!(windows) {
         "@echo off\r\nnode \"%~dp0fixture.cjs\" %*\r\n"
@@ -17,7 +17,7 @@ fn cli_shim() -> &'static str {
         "#!/bin/sh\nexec node \"$(dirname \"$0\")/fixture.cjs\" \"$@\"\n"
     }
 }
-// Test: prepare.
+// 테스트 · prepare
 fn prepare(repository: &StorageRepository, input: ScheduleInput) -> String {
     let schedule = Schedule {
         id: uuid::Uuid::new_v4().to_string(),
@@ -29,7 +29,7 @@ fn prepare(repository: &StorageRepository, input: ScheduleInput) -> String {
     id
 }
 #[test]
-// Test: noninteractive stdin preserves unicode quotes newlines.
+// 테스트 · noninteractive stdin preserves unicode quotes newlines
 fn noninteractive_stdin_preserves_unicode_quotes_newlines() {
     let (directory, _repository, input) = fixture(0);
     assert_eq!(
@@ -38,12 +38,12 @@ fn noninteractive_stdin_preserves_unicode_quotes_newlines() {
     );
     assert_eq!(
         std::fs::read_to_string(directory.path().join("received.txt")).unwrap(),
-        input.prompt
+        input.prompt.as_ref()
     );
     assert!(!directory.path().join("bad").exists());
 }
 #[test]
-// Test: nonzero exit is recorded without retry.
+// 테스트 · nonzero exit is recorded without retry
 fn nonzero_exit_is_recorded_without_retry() {
     let (directory, repository, input) = fixture(7);
     let id = prepare(&repository, input);
@@ -55,7 +55,7 @@ fn nonzero_exit_is_recorded_without_retry() {
     assert!(directory.path().join("received.txt").exists());
 }
 #[test]
-// Test: denied cli exit is not completed.
+// 테스트 · denied cli exit is not completed
 fn denied_cli_exit_is_not_completed() {
     let (_directory, _repository, input) = fixture(13);
     assert_eq!(
@@ -64,7 +64,7 @@ fn denied_cli_exit_is_not_completed() {
     );
 }
 #[test]
-// Test: tampered ticket never runs.
+// 테스트 · tampered ticket never runs
 fn tampered_ticket_never_runs() {
     let (directory, repository, input) = fixture(0);
     for field in ["signature", "payload"] {
@@ -80,7 +80,7 @@ fn tampered_ticket_never_runs() {
 }
 
 #[test]
-// Test: output survives completion and repository reopen.
+// 테스트 · output survives completion and repository reopen
 fn output_survives_completion_and_repository_reopen() {
     let (_directory, repository, input) = fixture(0);
     let id = prepare(&repository, input);
@@ -95,7 +95,25 @@ fn output_survives_completion_and_repository_reopen() {
 }
 
 #[test]
-// Test: large stdout and stderr are not truncated.
+// 테스트 · 이미 존재하는 출력 파일 보존과 실행 실패 기록
+fn output_collision_preserves_the_file_and_records_failure() {
+    let (directory, repository, input) = fixture(0);
+    let id = prepare(&repository, input);
+    let output = repository.run_path(&id, "output").unwrap();
+    std::fs::write(&output, "기존 출력").unwrap();
+
+    run_job_at(&repository, &id).unwrap();
+    let result = ExecutionService::result(&repository, &id).unwrap().unwrap();
+    assert!(result
+        .error
+        .unwrap()
+        .contains("출력 파일을 만들 수 없습니다"));
+    assert_eq!(std::fs::read_to_string(output).unwrap(), "기존 출력");
+    assert!(!directory.path().join("received.txt").exists());
+}
+
+#[test]
+// 테스트 · large stdout and stderr are not truncated
 fn large_stdout_and_stderr_are_not_truncated() {
     let (directory, repository, input) = fixture(7);
     std::fs::write(directory.path().join("fixture.cjs"),

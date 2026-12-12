@@ -12,20 +12,29 @@ use std::{
 };
 pub use version::version;
 
-// CLI: 실행 파일 경로 탐색.
+// CLI · 실행 파일 경로 탐색
 pub fn find(name: &str) -> Option<String> {
     find_in_path(name)
         .ok()
         .or_else(|| fallback_path(name))
         .map(|path| path.to_string_lossy().into_owned())
 }
-// CLI: Use the same search path for detection and execution.
+// CLI · 절대 PATH에서 실행 파일 탐색
 fn find_in_path(name: &str) -> std::result::Result<PathBuf, which::Error> {
     #[cfg(target_os = "macos")]
-    return which::which_in(name, Some(environment::path()), "/");
+    let path = environment::path().clone();
     #[cfg(not(target_os = "macos"))]
-    which::which(name)
+    let path = std::env::var_os("PATH").unwrap_or_default();
+
+    // 상대 PATH 항목을 제외해 실행 위치에 따라 검색 대상이 바뀌는 일을 막는다.
+    let absolute =
+        std::env::join_paths(std::env::split_paths(&path).filter(|entry| entry.is_absolute()))
+            .map_err(|_| which::Error::CannotFindBinaryPath)?;
+    which::which_in_global(name, Some(absolute))?
+        .next()
+        .ok_or(which::Error::CannotFindBinaryPath)
 }
+// CLI · 플랫폼별 설치 위치 탐색
 fn fallback_path(name: &str) -> Option<PathBuf> {
     #[cfg(windows)]
     let suffixes = [".exe", ".cmd", ".bat"];
@@ -36,7 +45,7 @@ fn fallback_path(name: &str) -> Option<PathBuf> {
         .flat_map(|base| suffixes.map(|suffix| base.join(format!("{name}{suffix}"))))
         .find(|path| SecurityValidator::executable(&path.to_string_lossy()).is_ok())
 }
-// CLI: 사용자 설치 경로.
+// CLI · 사용자 설치 경로
 fn search_directories() -> Vec<PathBuf> {
     let mut paths: Vec<_> = dirs::home_dir()
         .into_iter()
@@ -52,7 +61,7 @@ fn search_directories() -> Vec<PathBuf> {
     paths
 }
 #[cfg(windows)]
-// CLI: OS별 설치 경로.
+// CLI · OS별 설치 경로
 fn platform_directories() -> Vec<PathBuf> {
     std::env::var_os("APPDATA")
         .map(PathBuf::from)
@@ -61,18 +70,18 @@ fn platform_directories() -> Vec<PathBuf> {
         .collect()
 }
 #[cfg(target_os = "macos")]
-// CLI: OS별 설치 경로.
+// CLI · OS별 설치 경로
 fn platform_directories() -> Vec<PathBuf> {
     ["/opt/homebrew/bin", "/usr/local/bin"]
         .map(PathBuf::from)
         .to_vec()
 }
 #[cfg(not(any(windows, target_os = "macos")))]
-// CLI: OS별 설치 경로.
+// CLI · OS별 설치 경로
 fn platform_directories() -> Vec<PathBuf> {
     Vec::new()
 }
-// 검증: CLI 파일·이름.
+// 검증 · CLI 파일·이름
 pub fn validate_identity(kind: CliKind, path: &str) -> Result<()> {
     SecurityValidator::executable(path)?;
     let stem = Path::new(path)
@@ -84,7 +93,7 @@ pub fn validate_identity(kind: CliKind, path: &str) -> Result<()> {
         &format!("{} 실행 파일을 선택하세요.", kind.name()),
     )
 }
-// CLI: 안전한 명령 구성.
+// CLI · 안전한 명령 구성
 pub fn command(path: &str, arguments: &[String]) -> Result<Command> {
     SecurityValidator::executable(path)?;
     #[cfg(windows)]
@@ -98,12 +107,12 @@ pub fn command(path: &str, arguments: &[String]) -> Result<Command> {
     Ok(command)
 }
 #[cfg(windows)]
-// OS: 검증된 batch 명령 구성.
+// OS · 검증된 batch 명령 구성
 fn batch_command(path: &str, arguments: &[String]) -> Result<Command> {
     use std::os::windows::process::CommandExt;
     require(
         !path.contains(['%', '!', '&', '|', '<', '>', '^', '"']),
-        "셸 런처 경로의 특수 문자는 지원하지 않습니다. native CLI를 선택하세요.",
+        "명령 스크립트 경로에 사용할 수 없는 문자가 있습니다. CLI 실행 파일(.exe)을 선택하세요.",
     )?;
     require(
         arguments
@@ -111,24 +120,24 @@ fn batch_command(path: &str, arguments: &[String]) -> Result<Command> {
             .all(|value| value.chars().all(safe_argument)),
         "지원하지 않는 셸 런처 인자입니다.",
     )?;
-    let system = std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into());
     let quoted = arguments
         .iter()
         .map(|value| format!("\"{value}\""))
         .collect::<Vec<_>>()
         .join(" ");
-    let mut command = Command::new(Path::new(&system).join("System32").join("cmd.exe"));
+    let mut command = crate::security::windows::system_command("cmd.exe")?;
     command
+        .env("NoDefaultCurrentDirectoryInExePath", "1")
         .args(["/d", "/s", "/c"])
         .raw_arg(format!("\"\"{path}\" {quoted}\""));
     Ok(command)
 }
 #[cfg(windows)]
-// 검증: 셸 인자 허용 문자.
+// 검증 · 셸 인자 허용 문자
 fn safe_argument(character: char) -> bool {
     character.is_ascii_alphanumeric() || " -_".contains(character)
 }
-// CLI: 파일·버전 검사.
+// CLI · 파일·버전 검사
 pub fn inspect(kind: CliKind, path: String) -> CliInfo {
     let result = validate_identity(kind, &path).and_then(|_| version(&path));
     CliInfo {
@@ -139,7 +148,7 @@ pub fn inspect(kind: CliKind, path: String) -> CliInfo {
         validation_error: result.err(),
     }
 }
-// CLI: 설치 상태 병렬 조회.
+// CLI · 설치 상태 병렬 조회
 pub fn detect(settings: &Settings) -> Vec<CliInfo> {
     std::thread::scope(|scope| {
         let workers: Vec<_> = CliKind::ALL
@@ -153,7 +162,7 @@ pub fn detect(settings: &Settings) -> Vec<CliInfo> {
             .collect()
     })
 }
-// CLI: 사용자 설정 우선 탐지.
+// CLI · 사용자 설정 우선 탐지
 fn detect_one(kind: CliKind, settings: &Settings) -> CliInfo {
     let path = settings
         .custom_cli_paths
@@ -161,19 +170,28 @@ fn detect_one(kind: CliKind, settings: &Settings) -> CliInfo {
         .cloned()
         .or_else(|| find(kind.name()))
         .unwrap_or_default();
+    if path.is_empty() {
+        return CliInfo {
+            kind,
+            executable_path: path,
+            available: false,
+            version: None,
+            validation_error: None,
+        };
+    }
     inspect(kind, path)
 }
-// CLI: 탐지 실패 결과.
+// CLI · 탐지 실패 결과
 fn detection_failure(kind: CliKind) -> CliInfo {
     CliInfo {
         kind,
         executable_path: String::new(),
         available: false,
         version: None,
-        validation_error: Some("CLI 탐지 작업이 중단되었습니다. 다시 탐색하세요.".into()),
+        validation_error: Some("CLI 검색이 중단됐습니다. 설치된 CLI를 다시 찾으세요.".into()),
     }
 }
-// CLI: 종류별 실행 인자 구성.
+// CLI · 종류별 실행 인자 구성
 pub fn plan(input: &ScheduleInput) -> LaunchPlan {
     let arguments = match input.cli {
         CliKind::Codex => vec!["exec".into(), "-".into()],

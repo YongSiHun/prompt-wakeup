@@ -1,6 +1,6 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -14,7 +14,7 @@ pub enum ScheduleStatus {
     Missed,
 }
 impl ScheduleStatus {
-    // 상태: 실행 중 여부.
+    // 상태 · 실행 중 여부
     pub fn is_running(self) -> bool {
         matches!(self, Self::Launching | Self::Launched)
     }
@@ -40,7 +40,7 @@ pub enum CliKind {
 }
 impl CliKind {
     pub const ALL: [Self; 3] = [Self::Codex, Self::Claude, Self::Gemini];
-    // 변환: CLI 이름.
+    // 변환 · CLI 이름
     pub fn name(self) -> &'static str {
         match self {
             Self::Codex => "codex",
@@ -56,7 +56,8 @@ pub struct ScheduleInput {
     pub cli: CliKind,
     pub cli_path: String,
     pub working_directory: String,
-    pub prompt: String,
+    // A scheduled prompt can be shared by state copies and its execution record.
+    pub prompt: Arc<str>,
     pub scheduled_at: DateTime<Utc>,
     pub timezone: String,
     pub local_time: String,
@@ -79,7 +80,7 @@ pub struct CliInfo {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ExecutionRecord {
     #[serde(default)]
-    pub prompt: Option<String>,
+    pub prompt: Option<Arc<str>>,
     pub id: String,
     pub schedule_id: String,
     pub name: String,
@@ -91,7 +92,7 @@ pub struct ExecutionRecord {
     pub error: Option<String>,
 }
 impl ExecutionRecord {
-    // 상태: 초기값 구성.
+    // 상태 · 초기값 구성
     pub fn new(schedule: &Schedule) -> Self {
         Self {
             id: uuid::Uuid::new_v4().to_string(),
@@ -106,7 +107,7 @@ impl ExecutionRecord {
             error: None,
         }
     }
-    // 상태: 추적 중 여부.
+    // 상태 · 추적 중 여부
     pub fn active(&self) -> bool {
         self.ended_at.is_none()
             && matches!(
@@ -114,7 +115,7 @@ impl ExecutionRecord {
                 ExecutionStatus::Launching | ExecutionStatus::Launched | ExecutionStatus::Unknown
             )
     }
-    // 변환: 실행→예약 상태.
+    // 변환 · 실행→예약 상태
     pub fn schedule_status(&self) -> ScheduleStatus {
         match self.status {
             ExecutionStatus::Completed => ScheduleStatus::Completed,
@@ -123,7 +124,7 @@ impl ExecutionRecord {
             _ => ScheduleStatus::Failed,
         }
     }
-    // 상태: 종료 추적 실패 기록.
+    // 상태 · 종료 추적 실패 기록
     pub fn mark_unknown(&mut self, now: DateTime<Utc>, error: String) {
         self.status = ExecutionStatus::Unknown;
         self.ended_at = Some(now);
@@ -141,7 +142,7 @@ pub struct Settings {
     pub retention_days: u32,
 }
 impl Default for Settings {
-    // 설정: 기본값.
+    // 설정 · 기본값
     fn default() -> Self {
         Self {
             custom_cli_paths: BTreeMap::new(),

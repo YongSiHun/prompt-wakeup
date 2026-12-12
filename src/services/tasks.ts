@@ -1,13 +1,70 @@
-import { useAppStore } from "../stores/app_store";
-import type { ScheduleInput, Settings } from "../types";
+import { desktop } from "../data/desktop";
+import type {
+  CliInfo,
+  CliKind,
+  ExecutionPrompt,
+  OutputPreview,
+  Schedule,
+  ScheduleInput,
+  Settings,
+  Snapshot,
+} from "../types";
+
+// IPC · 데스크톱 앱 이벤트 연결
+export function subscribeToApp(callbacks: {
+  refresh: () => void;
+  reportError: (cause: string) => void;
+  navigate: (page: string) => void;
+  requestClose: () => void;
+}) {
+  return [
+    desktop.subscribe("state-changed", callbacks.refresh),
+    desktop.subscribe<string>("backend-error", ({ payload }) =>
+      callbacks.reportError(payload),
+    ),
+    desktop.subscribe<string>("navigate", ({ payload }) =>
+      callbacks.navigate(payload),
+    ),
+    desktop.subscribe("close-requested", callbacks.requestClose),
+  ];
+}
 
 export const tasks = {
+  // 조회 · 예약과 지정 범위 이력 요약
+  snapshot: (executionLimit: number) =>
+    desktop.request<Snapshot>("snapshot", { executionLimit }),
+  // 조회 · 예약 상세 정보
+  schedule: (id: string) =>
+    desktop.request<Schedule>("schedule_details", { id }),
+  // IPC · 예약 등록 또는 수정
   saveSchedule: (id: string | null, input: ScheduleInput) =>
-    useAppStore.getState().perform("save_schedule", { id, input }),
+    desktop.request<void>("save_schedule", { id, input }),
+  // IPC · 예약 취소 또는 즉시 실행
   changeSchedule: (id: string, action: "run" | "cancel") =>
-    useAppStore.getState().perform("schedule_action", { id, action }),
+    desktop.request<void>("schedule_action", { id, action }),
+  // 조회 · 실행 이력의 프롬프트
+  executionPrompt: (id: string) =>
+    desktop.request<ExecutionPrompt>("execution_prompt", { id }),
+  // 조회 · 변경된 출력 미리보기
+  executionOutput: (id: string, knownRevision: string | null) =>
+    desktop.request<OutputPreview>("execution_output", { id, knownRevision }),
+  // OS · 출력 파일 또는 폴더 열기
+  openExecutionOutput: (id: string, folder: boolean) =>
+    desktop.request<void>("open_execution_output", { id, folder }),
+  // IPC · 종료된 실행 이력 삭제
   deleteExecution: (id: string) =>
-    useAppStore.getState().perform("delete_execution", { id }),
+    desktop.request<void>("delete_execution", { id }),
+  // IPC · 사용자 환경 설정 저장
   saveSettings: (settings: Settings) =>
-    useAppStore.getState().perform("save_settings", { settings }),
+    desktop.request<void>("save_settings", { settings }),
+  // CLI · 설치된 실행 파일 찾기
+  detectClis: () => desktop.request<CliInfo[]>("detect_clis"),
+  // CLI · 직접 지정한 실행 파일 연결
+  registerCli: (kind: CliKind, path: string) =>
+    desktop.request<CliInfo>("manual_cli", { kind, path: path.trim() }),
+  // IPC · 트레이로 보내기 또는 종료
+  closeApp: (action: "tray" | "quit") =>
+    desktop.request<void>("close_app", { action }),
+  chooseDirectory: desktop.chooseDirectory,
+  chooseExecutable: desktop.chooseExecutable,
 };

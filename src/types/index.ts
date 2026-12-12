@@ -29,10 +29,12 @@ export interface Schedule extends ScheduleInput {
   id: string;
   status: Status;
 }
+export type ScheduleSummary = Pick<
+  Schedule,
+  "id" | "name" | "cli" | "working_directory" | "scheduled_at" | "status"
+>;
 export interface ExecutionRecord {
-  prompt: string | null;
   id: string;
-  schedule_id: string;
   name: string;
   cli: CliKind;
   started_at: string;
@@ -44,17 +46,27 @@ export interface ExecutionRecord {
   exit_code: number | null;
   error: string | null;
 }
+export type ExecutionPrompt =
+  | { source: "recorded" | "schedule"; text: string }
+  | { source: "unavailable" };
+
+export interface OutputPreview {
+  revision: string | null;
+  path: string | null;
+  text: string | null;
+  truncated: boolean;
+}
+
 export interface Settings {
-  custom_cli_paths: Record<string, string>;
   default_cli: CliKind | null;
   default_directory: string;
   theme: "system" | "light" | "dark";
   retention_days: number;
 }
 export interface Snapshot {
-  schedules: Schedule[];
+  schedules: ScheduleSummary[];
   executions: ExecutionRecord[];
   settings: Settings;
-  active: boolean;
+  has_more_executions: boolean;
   warnings: string[];
 }

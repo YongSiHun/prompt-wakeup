@@ -1,39 +1,49 @@
-﻿import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
+import { invoke } from "@tauri-apps/api/core";
 import { SettingsPanel } from "../../../src/features/settings/settings_panel";
 import { useAppStore } from "../../../src/stores/app_store";
 import { resetAppStore } from "../../support/app_store";
 import { makeCli, makeSettings, makeSnapshot } from "../../support/fixtures";
+
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
-beforeEach(() => resetAppStore({ perform: vi.fn().mockResolvedValue(true) }));
-it("미감지 기본 CLI를 비우고 실제 CLI만 선택하게 한다", () => {
+
+beforeEach(() => {
+  resetAppStore({ refresh: vi.fn().mockResolvedValue(undefined) });
+  vi.mocked(invoke).mockReset().mockResolvedValue(undefined);
+});
+
+it("테마를 변경해도 아직 탐지되지 않은 기본 CLI를 보존한다", async () => {
   useAppStore.setState({
     data: makeSnapshot({ settings: makeSettings({ default_cli: "claude" }) }),
-    clis: [
-      makeCli(),
-      makeCli({ kind: "claude", available: false, executable_path: "" }),
-    ],
+    clis: [makeCli()],
   });
   render(<SettingsPanel />);
   const select = screen.getByLabelText("기본 AI CLI") as HTMLSelectElement;
-  expect(select.value).toBe("");
-  expect(screen.queryByRole("option", { name: /claude/ })).toBeNull();
+  expect(select.value).toBe("claude");
+  expect(
+    screen.getByRole("option", { name: "Claude Code · 저장된 선택" }),
+  ).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("테마"), {
+    target: { value: "dark" },
+  });
   fireEvent.click(screen.getByRole("button", { name: "설정 저장" }));
-  expect(useAppStore.getState().perform).toHaveBeenLastCalledWith(
-    "save_settings",
-    { settings: expect.objectContaining({ default_cli: null }) },
+  await waitFor(() =>
+    expect(screen.getByRole("status").textContent).toBe("설정을 저장했습니다."),
   );
-  fireEvent.change(select, { target: { value: "codex" } });
-  fireEvent.click(screen.getByRole("button", { name: "설정 저장" }));
-  expect(useAppStore.getState().perform).toHaveBeenLastCalledWith(
-    "save_settings",
-    { settings: expect.objectContaining({ default_cli: "codex" }) },
-  );
+  expect(invoke).toHaveBeenCalledWith("save_settings", {
+    settings: expect.objectContaining({ default_cli: "claude", theme: "dark" }),
+  });
 });
-it("탐지된 CLI가 없으면 빈 선택만 표시한다", () => {
+
+it("기본값을 비운 설정은 사용 가능한 CLI만 선택할 수 있다", () => {
+  useAppStore.setState({
+    data: makeSnapshot({ settings: makeSettings({ default_cli: null }) }),
+    clis: [makeCli({ available: false })],
+  });
   render(<SettingsPanel />);
   expect(
-    (screen.getByLabelText("기본 AI CLI") as HTMLSelectElement).options.length,
-  ).toBe(1);
+    (screen.getByLabelText("기본 AI CLI") as HTMLSelectElement).options,
+  ).toHaveLength(1);
 });
