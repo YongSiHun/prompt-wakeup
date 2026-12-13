@@ -1,4 +1,3 @@
-import { GuidedButton } from "../../components/guided_button";
 import { memo, useEffect, useId, useRef, useState } from "react";
 import { ConfirmButton } from "../../components/confirm_button";
 import { StatusBadge } from "../../components/status_badge";
@@ -40,9 +39,8 @@ export const ExecutionTerminal = memo(function ExecutionTerminal({
             </time>
           </p>
         </div>
-        <GuidedButton
-          help="실행 기록의 상태, 오류와 출력을 펼치거나 접습니다."
-          helpLabel="실행 상세"
+        <button
+          title="실행 기록의 상태, 오류와 출력을 펼치거나 접습니다."
           type="button"
           className="disclosure"
           aria-expanded={expanded}
@@ -50,7 +48,7 @@ export const ExecutionTerminal = memo(function ExecutionTerminal({
           onClick={() => setExpanded(!expanded)}
         >
           {expanded ? "접기" : "자세히 보기"}
-        </GuidedButton>
+        </button>
       </header>
       <div id={contentId} hidden={!expanded}>
         {expanded && <ExecutionDetails record={record} />}
@@ -115,13 +113,13 @@ function ExecutionOutput({ record }: { record: ExecutionRecord }) {
       {error && (
         <div role="alert" className="notice error">
           <span>{error}</span>
-          <GuidedButton
-            help="이 실행의 출력을 다시 불러옵니다."
+          <button
+            title="이 실행의 출력을 다시 불러옵니다."
             type="button"
             onClick={retry}
           >
             다시 불러오기
-          </GuidedButton>
+          </button>
         </div>
       )}
       {path && <ExecutionFile id={record.id} name={record.name} path={path} />}

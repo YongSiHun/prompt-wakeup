@@ -1,6 +1,7 @@
 #[cfg(target_os = "macos")]
 mod environment;
 mod install;
+mod login;
 mod readiness;
 mod version;
 use crate::{
@@ -8,6 +9,8 @@ use crate::{
     security::{require, SecurityValidator},
     storage::Result,
 };
+pub(crate) use install::{lock as lock_installation, prefix as installation_prefix, uninstall};
+pub use login::open_login;
 pub use readiness::CliReadiness;
 use std::{
     path::{Path, PathBuf},
@@ -16,7 +19,7 @@ use std::{
 pub use version::version;
 
 pub fn install_cli(root: &Path, kind: CliKind) -> Result<CliInfo> {
-    install::install(root, kind)
+    install::install(root, kind).map(|info| with_installation(root, info))
 }
 
 pub fn check_setup(kind: CliKind, path: &str, directory: Option<&str>) -> Result<CliReadiness> {
@@ -175,12 +178,13 @@ pub fn inspect(kind: CliKind, path: String) -> CliInfo {
         kind,
         executable_path: path,
         available: result.is_ok(),
+        managed_install: false,
         version: result.as_ref().ok().cloned(),
         validation_error: result.err(),
     }
 }
 // CLI · 설치 상태 병렬 조회
-pub fn detect(settings: &Settings) -> Vec<CliInfo> {
+pub fn detect(root: &Path, settings: &Settings) -> Vec<CliInfo> {
     std::thread::scope(|scope| {
         let workers: Vec<_> = CliKind::ALL
             .into_iter()
@@ -189,11 +193,21 @@ pub fn detect(settings: &Settings) -> Vec<CliInfo> {
         workers
             .into_iter()
             .zip(CliKind::ALL)
-            .map(|(worker, kind)| worker.join().unwrap_or_else(|_| detection_failure(kind)))
+            .map(|(worker, kind)| {
+                with_installation(
+                    root,
+                    worker.join().unwrap_or_else(|_| detection_failure(kind)),
+                )
+            })
             .collect()
     })
 }
 // CLI · 사용자 설정 우선 탐지
+pub(crate) fn with_installation(root: &Path, mut info: CliInfo) -> CliInfo {
+    info.managed_install = install::present(root, info.kind);
+    info
+}
+
 pub(crate) fn detect_one(kind: CliKind, settings: &Settings) -> CliInfo {
     let path = settings
         .custom_cli_paths
@@ -206,6 +220,7 @@ pub(crate) fn detect_one(kind: CliKind, settings: &Settings) -> CliInfo {
             kind,
             executable_path: path,
             available: false,
+            managed_install: false,
             version: None,
             validation_error: None,
         };
@@ -218,6 +233,7 @@ fn detection_failure(kind: CliKind) -> CliInfo {
         kind,
         executable_path: String::new(),
         available: false,
+        managed_install: false,
         version: None,
         validation_error: Some("CLI 에이전트 찾기가 중단됐습니다. 다시 찾아 주세요.".into()),
     }

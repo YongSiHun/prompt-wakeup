@@ -1,59 +1,47 @@
-import { GuidedButton } from "../../components/guided_button";
 import { useState } from "react";
+import { AgentCatalog, AgentRow } from "../../components/agent_catalog";
+import { ConfirmButton } from "../../components/confirm_button";
 import { useAppStore } from "../../stores/app_store";
 import { cliKinds, type CliInfo, type CliKind } from "../../types";
 import { CliEditor } from "./cli_editor";
-import { cliLabels } from "./cli_service";
 import { CliReadiness } from "./cli_readiness";
+import { cliLabels } from "./cli_service";
 
-// UI · 설치된 CLI 검색과 경로 관리
 export function CliCatalog() {
   const clis = useAppStore((state) => state.clis);
   const detecting = useAppStore((state) => state.detecting);
   const detectionError = useAppStore((state) => state.detectionError);
   const detect = useAppStore((state) => state.detect);
-  const [editing, setEditing] = useState<CliKind | null>(null);
+  const [editing, setEditing] = useState<CliKind | "" | null>(null);
   return (
-    <section className="panel" aria-labelledby="cli-heading">
-      <header className="panel-heading">
-        <h2 id="cli-heading">CLI 에이전트</h2>
-        <GuidedButton
-          help="이 기기에 설치된 Codex, Claude, Gemini CLI를 다시 찾습니다."
-          helpLabel="설치된 CLI 에이전트 찾기"
-          type="button"
-          disabled={detecting}
-          onClick={() => void detect()}
-        >
-          {detecting ? "CLI 에이전트 찾는 중…" : "설치된 CLI 에이전트 찾기"}
-        </GuidedButton>
-      </header>
-      {detectionError && (
-        <p role="alert" className="notice error cli-scan-error">
-          {detectionError}
-        </p>
-      )}
-      <div className="cli-list" aria-busy={detecting}>
+    <>
+      <AgentCatalog
+        title="CLI 에이전트"
+        scanning={detecting}
+        error={detectionError}
+        onScan={() => void detect()}
+        onAdd={() => setEditing("")}
+      >
         {cliKinds.map((kind) => (
           <CliRow
             key={kind}
             kind={kind}
             cli={clis.find((cli) => cli.kind === kind)}
-            onEdit={setEditing}
+            onEdit={() => setEditing(kind)}
           />
         ))}
-      </div>
-      {editing && (
+      </AgentCatalog>
+      {editing !== null && (
         <CliEditor
-          kind={editing}
+          kind={editing || undefined}
           path={clis.find((cli) => cli.kind === editing)?.executable_path}
           onClose={() => setEditing(null)}
         />
       )}
-    </section>
+    </>
   );
 }
 
-// UI · CLI 연결 상태와 경로 표시
 function CliRow({
   kind,
   cli,
@@ -61,44 +49,36 @@ function CliRow({
 }: {
   kind: CliKind;
   cli?: CliInfo;
-  onEdit: (kind: CliKind) => void;
+  onEdit: () => void;
 }) {
-  const path = cli?.executable_path;
-  const connection = cli?.available ? "사용 가능" : "연결 안 됨";
-  const label = path ? "연결 변경" : "설치·연결";
-  const detail = cli?.available ? cli.version : cli?.validation_error;
-
+  const name = cliLabels[kind];
   return (
-    <article className="cli-row">
-      <div className="cli-info">
-        <div className="item-title">
-          <h3>{cliLabels[kind]}</h3>
-          <span
-            className={
-              "badge " + (cli?.available ? "completed" : "disconnected")
-            }
-          >
-            {connection}
-          </span>
-        </div>
-        {path && <code title={path}>{path}</code>}
-        {detail && <p className="hint cli-version">{detail}</p>}
-        {cli?.available && (
-          <CliReadiness
-            key={cli.executable_path}
-            kind={kind}
-            path={cli.executable_path}
+    <AgentRow
+      name={name}
+      connected={Boolean(cli?.available)}
+      path={cli?.executable_path}
+      detail={cli?.available ? cli.version : cli?.validation_error}
+      onConfigure={onEdit}
+      secondaryAction={
+        cli?.managed_install && (
+          <ConfirmButton
+            label="설치 제거"
+            ariaLabel={name + " 설치 제거"}
+            name={name}
+            dialogTitle="CLI 설치를 제거할까요?"
+            description="PromptWakeup에서 설치한 CLI를 제거합니다. 이 CLI를 쓰는 예약은 먼저 변경해 주세요."
+            onConfirm={() => useAppStore.getState().uninstallCli(kind)}
           />
-        )}
-      </div>
-      <GuidedButton
-        help="공식 CLI를 설치하거나 실행 파일 경로를 직접 연결합니다."
-        type="button"
-        aria-label={cliLabels[kind] + " " + label}
-        onClick={() => onEdit(kind)}
-      >
-        {label}
-      </GuidedButton>
-    </article>
+        )
+      }
+    >
+      {cli?.available && (
+        <CliReadiness
+          key={cli.executable_path}
+          kind={kind}
+          path={cli.executable_path}
+        />
+      )}
+    </AgentRow>
   );
 }

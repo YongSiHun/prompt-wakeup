@@ -18,7 +18,7 @@ export function GuidedButton({ help, helpLabel, ...props }: GuidedButtonProps) {
   const label = helpLabel ?? props["aria-label"] ?? buttonText(props.children);
   return (
     <span className="guided-button">
-      <button type="button" {...props} />
+      <button type="button" title={help} {...props} />
       <HelpTip label={label} text={help} />
     </span>
   );
@@ -56,6 +56,7 @@ function HelpTip({ label, text }: { label: string; text: string }) {
         type="button"
         className="help-trigger"
         aria-label={label + " 도움말"}
+        title={label + " 도움말"}
         aria-expanded={Boolean(position)}
         aria-controls={id}
         aria-describedby={position ? id : undefined}

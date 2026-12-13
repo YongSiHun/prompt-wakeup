@@ -23,6 +23,7 @@ export function makeCli(overrides: Partial<CliInfo> = {}): CliInfo {
     kind: "codex",
     executable_path: "C:/tools/codex.exe",
     available: true,
+    managed_install: false,
     version: "1.0",
     validation_error: null,
     ...overrides,

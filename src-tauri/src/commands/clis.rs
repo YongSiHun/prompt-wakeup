@@ -30,6 +30,17 @@ pub async fn install_cli(
 }
 
 #[tauri::command]
+pub async fn uninstall_cli(manager: ManagerState<'_>, kind: CliKind) -> Result<CliInfo> {
+    let manager = manager.inner().clone();
+    blocking(move || manager.uninstall_cli(kind)).await
+}
+
+#[tauri::command]
+pub async fn open_cli_login(kind: CliKind, path: String) -> Result<()> {
+    blocking(move || ai_cli::open_login(kind, &path)).await
+}
+
+#[tauri::command]
 pub async fn check_cli_setup(
     kind: CliKind,
     path: String,

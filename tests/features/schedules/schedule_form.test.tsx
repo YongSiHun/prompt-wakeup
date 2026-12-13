@@ -217,7 +217,7 @@ it("설치된 데스크톱 에이전트를 CLI보다 먼저 표시하고 앱으�
   ]);
   fireEvent.change(chooser, { target: { value: "app:installed:" + app.path } });
   expect(
-    screen.getByText("앱을 열고 직접 로그인 상태를 확인하세요."),
+    screen.getByText("화면 잠금을 풀어야 합니다.", { selector: "strong" }),
   ).toBeTruthy();
   expect(screen.queryByLabelText("작업 폴더")).toBeNull();
   fireEvent.change(screen.getByLabelText("요청 내용"), {
@@ -305,18 +305,20 @@ it("공식 데스크톱 설치 페이지에서 돌아오면 설치된 앱을 연
   render(<ScheduleForm onClose={vi.fn()} />);
   fireEvent.click(screen.getByRole("button", { name: "데스크톱 앱 추가" }));
   const editor = screen.getByRole("dialog", { name: "데스크톱 앱 추가" });
-  fireEvent.click(within(editor).getByText("데스크톱 앱 설치"));
+  fireEvent.click(within(editor).getByText("데스크톱 앱 다운로드"));
   fireEvent.click(
-    within(editor).getByRole("button", { name: "Gemini 데스크톱" }),
+    within(editor).getByRole("button", { name: "Gemini 다운로드" }),
   );
   expect(invoke).toHaveBeenCalledWith("open_setup_page", {
     page: "gemini_desktop",
   });
   expect(
-    await within(editor).findByText(/돌아오면 설치된 앱 목록을 갱신합니다/),
+    await within(editor).findByText("Gemini 설치를 마치고 돌아오세요."),
   ).toBeTruthy();
 
   fireEvent(window, new Event("focus"));
+  await within(editor).findByText("로그인이 필요하면");
+  expect(invoke).toHaveBeenCalledWith("open_desktop_app", { path: app.path });
   await within(editor).findByRole("option", { name: "Gemini" });
   fireEvent.change(within(editor).getByLabelText("설치된 앱"), {
     target: { value: app.path },

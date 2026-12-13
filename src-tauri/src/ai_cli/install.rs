@@ -15,7 +15,6 @@ const NPM_REQUIRED: &str =
 
 pub(super) fn install(root: &Path, kind: CliKind) -> Result<CliInfo> {
     let prefix = install_directory(root, kind)?;
-    let _lock = install_lock(&prefix)?;
     let path = installed_path(&prefix, kind);
     let existing = inspect(kind, path.clone());
     if existing.available {
@@ -39,27 +38,82 @@ pub(super) fn install(root: &Path, kind: CliKind) -> Result<CliInfo> {
     Ok(info)
 }
 
+pub(crate) fn prefix(root: &Path, kind: CliKind) -> PathBuf {
+    root.join("clis").join(kind.name())
+}
+
 fn install_directory(root: &Path, kind: CliKind) -> Result<PathBuf> {
-    let base = root.join("clis");
-    fs::create_dir_all(&base).map_err(err)?;
-    require_directory(&base)?;
-    let prefix = base.join(kind.name());
+    let prefix = prefix(root, kind);
     fs::create_dir_all(&prefix).map_err(err)?;
     require_directory(&prefix)?;
     Ok(prefix)
 }
 
-fn install_lock(prefix: &Path) -> Result<File> {
+pub(crate) fn lock(root: &Path, kind: CliKind) -> Result<File> {
+    require_directory(root)?;
+    let base = root.join("clis");
+    fs::create_dir_all(&base).map_err(err)?;
+    require_directory(&base)?;
     let lock = OpenOptions::new()
         .create(true)
         .truncate(false)
         .read(true)
         .write(true)
-        .open(prefix.join("install.lock"))
+        .open(base.join(format!("{}.lock", kind.name())))
         .map_err(err)?;
     lock.try_lock()
-        .map_err(|_| "이 CLI는 이미 설치 중입니다. 잠시 후 다시 시도하세요.")?;
+        .map_err(|_| "이 CLI의 설치 또는 제거가 진행 중입니다.")?;
     Ok(lock)
+}
+
+pub(crate) fn present(root: &Path, kind: CliKind) -> bool {
+    let prefix = prefix(root, kind);
+    if require_directory(root).is_err()
+        || require_directory(&root.join("clis")).is_err()
+        || require_directory(&prefix).is_err()
+    {
+        return false;
+    }
+    prefix.read_dir().is_ok_and(|mut entries| {
+        entries.any(|entry| entry.is_ok_and(|file| file.file_name() != "install.lock"))
+    })
+}
+
+// Move only the private installation aside before saving the new connection state.
+pub(crate) fn uninstall(
+    root: &Path,
+    kind: CliKind,
+    commit: impl FnOnce() -> Result<()>,
+) -> Result<Option<tempfile::TempDir>> {
+    let base = root.join("clis");
+    require_directory(root)?;
+    require_directory(&base)?;
+    let prefix = prefix(root, kind);
+    match fs::symlink_metadata(&prefix) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return commit().map(|()| None);
+        }
+        Err(error) => return Err(err(error)),
+        Ok(_) => require_directory(&prefix)?,
+    }
+    let trash = tempfile::Builder::new()
+        .prefix(".removed-cli-")
+        .tempdir_in(&base)
+        .map_err(err)?;
+    let staged = trash.path().join(kind.name());
+    fs::rename(&prefix, &staged)
+        .map_err(|error| format!("CLI 설치 파일을 제거할 수 없습니다. {error}"))?;
+    if let Err(error) = commit() {
+        if let Err(restore_error) = fs::rename(&staged, &prefix) {
+            let backup = trash.keep();
+            return Err(format!(
+                "{error} 설치 파일을 복구할 수 없습니다. {} ({restore_error})",
+                backup.display()
+            ));
+        }
+        return Err(error);
+    }
+    Ok(Some(trash))
 }
 
 fn installed_path(prefix: &Path, kind: CliKind) -> String {
@@ -160,6 +214,20 @@ mod tests {
                 .1,
             Some(prefix.as_os_str())
         );
+    }
+
+    #[test]
+    fn uninstall_restores_the_private_install_if_settings_cannot_be_saved() {
+        let root = tempfile::tempdir().unwrap();
+        let prefix = install_directory(root.path(), CliKind::Codex).unwrap();
+        let other = install_directory(root.path(), CliKind::Claude).unwrap();
+        fs::write(prefix.join("package"), "test").unwrap();
+        fs::write(other.join("package"), "other").unwrap();
+
+        let result = uninstall(root.path(), CliKind::Codex, || Err("save failed".into()));
+        assert_eq!(result.unwrap_err(), "save failed");
+        assert!(prefix.join("package").is_file());
+        assert!(other.join("package").is_file());
     }
 
     #[test]

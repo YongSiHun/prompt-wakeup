@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { errorMessage } from "../lib/errors";
 
 // 작업 · 진행 상태와 오류 관리
@@ -8,7 +8,7 @@ export function useOperation() {
   const [error, setError] = useState<string | null>(null);
 
   // 작업 · 중복 호출 방지와 오류 표시
-  async function run(operation: () => Promise<void>) {
+  const run = useCallback(async (operation: () => Promise<void>) => {
     if (pending.current) return;
     pending.current = true;
     setBusy(true);
@@ -21,7 +21,7 @@ export function useOperation() {
       pending.current = false;
       setBusy(false);
     }
-  }
+  }, []);
 
   return {
     busy,

@@ -1,99 +1,170 @@
-import { GuidedButton } from "../../components/guided_button";
+import { useState } from "react";
 import type { Page } from "../../components/app_shell";
+import { Modal, ModalCancelButton } from "../../components/modal";
 import { QuickSetup } from "./quick_setup";
 
+const skipGuideKey = "prompt-wakeup.skip-startup-guide";
+
+const steps = [
+  {
+    title: "에이전트 연결",
+    description: "원터치 설정을 쓰거나 설정에서 데스크톱 앱을 추가하세요.",
+    label: "설정 열기",
+    page: "settings",
+    imagePosition: "left",
+  },
+  {
+    title: "작업 예약",
+    description: "새 예약에서 에이전트, 요청 내용, 실행 시간을 정하세요.",
+    label: "예약 작업 열기",
+    page: "schedules",
+    imagePosition: "center",
+  },
+  {
+    title: "결과 확인",
+    description: "실행 기록에서 성공 여부와 결과를 확인하세요.",
+    label: "실행 기록 열기",
+    page: "executions",
+    imagePosition: "right",
+  },
+] as const;
+
 export function GuidePage({ navigate }: { navigate: (page: Page) => void }) {
+  const [showTour, setShowTour] = useState(false);
   return (
     <section className="page">
       <header className="page-heading">
         <h1 tabIndex={-1}>사용 가이드</h1>
-        <QuickSetup />
+        <div className="actions">
+          <button
+            type="button"
+            title="처음 사용하는 방법을 단계별로 봅니다."
+            onClick={() => setShowTour(true)}
+          >
+            단계별 가이드
+          </button>
+          <QuickSetup />
+        </div>
       </header>
-
-      <section className="panel guide-section">
-        <h2>에이전트 연결하기</h2>
-        <ol>
-          <li>
-            화면을 잠근 상태에서도 예약하려면 <strong>CLI</strong>를 선택하세요.{" "}
-            <strong>원터치 설정</strong>에서 원하는 CLI를 설치하고 새 예약의
-            기본값으로 지정할 수 있습니다. Node.js가 필요하다는 안내가 나오면
-            원터치 창의 <strong>Node.js 설치</strong>에서 LTS 버전을 설치한 뒤
-            PromptWakeup을 다시 실행하세요.
-          </li>
-          <li>
-            <strong>설정 → CLI 에이전트</strong>에 표시된 인증 상태를
-            확인하세요. Codex는 ChatGPT 계정, Claude Code는 해당 CLI를 사용할 수
-            있는 Claude 계정으로 로그인할 수 있습니다. Gemini CLI는 Gemini API
-            키 또는 Vertex AI 인증 안내를 따라 설정하세요.
-          </li>
-          <li>
-            대화창에 직접 보내려면{" "}
-            <strong>설정 → 데스크톱 앱 추가 → 데스크톱 앱 설치</strong>를 열어
-            앱을 설치하세요. 돌아와서 목록에서 앱을 선택하고 저장한 뒤{" "}
-            <strong>앱 열기</strong>로 로그인하고 사용할 빈 입력란을 준비하세요.
-            ChatGPT 앱에서 Codex를 쓸 때는 Codex 화면을 열어 두세요.
-          </li>
-        </ol>
-        <GuidedButton
-          onClick={() => navigate("settings")}
-          help="CLI 설치, 로그인 점검, 데스크톱 앱 연결을 변경할 수 있습니다."
-        >
-          설정 열기
-        </GuidedButton>
-      </section>
-
-      <section className="panel guide-section">
-        <h2>예약 만들고 시험하기</h2>
-        <ol>
-          <li>
-            <strong>예약 작업 → 새 예약</strong>에서 AI 에이전트를 고르세요.
-            CLI는 작업 폴더가 필요하며 Codex CLI에는 Git 프로젝트 폴더를
-            선택하세요.
-          </li>
-          <li>
-            요청 내용과 실행 시각을 입력하세요. 표시된 로그인이나 폴더 안내를
-            확인하고 <strong>예약 저장</strong>을 누르세요.
-          </li>
-          <li>
-            한 번 시험하려면 별도의 테스트 예약을 만들어{" "}
-            <strong>지금 실행</strong>을 누르세요. 이 버튼은 예약 시각을
-            기다리지 않고 해당 작업을 한 번 실행합니다.
-          </li>
-        </ol>
-        <GuidedButton
-          onClick={() => navigate("schedules")}
-          help="새 예약을 만들거나 대기 중인 예약을 편집할 수 있습니다."
-        >
-          예약 작업 열기
-        </GuidedButton>
-      </section>
-
-      <section className="panel guide-section">
-        <h2>예약 시각과 실행 결과 확인하기</h2>
-        <ul>
-          <li>
-            앱을 닫을 때 <strong>창만 닫기</strong>를 골라 트레이에 두세요. 예약
-            시각에 PC가 절전 상태이거나 PromptWakeup이 종료돼 있으면 작업을
-            건너뜁니다.
-          </li>
-          <li>
-            데스크톱 앱은 화면 잠금을 풀고, 사용할 대화 화면의 빈 입력란을
-            준비해 두세요. macOS에서는 시스템 설정의{" "}
-            <strong>손쉬운 사용</strong>에서 PromptWakeup을 허용해야 합니다.
-          </li>
-          <li>
-            <strong>실행 기록</strong>에서 성공 여부와 오류를 확인하세요. CLI
-            결과는 기록에서 열 수 있고 데스크톱 앱의 응답은 대상 앱에서 확인할
-            수 있습니다.
-          </li>
-        </ul>
-        <GuidedButton
-          onClick={() => navigate("executions")}
-          help="실행한 요청과 상태, CLI 결과를 확인합니다."
-        >
-          실행 기록 열기
-        </GuidedButton>
-      </section>
+      <div className="guide-steps">
+        {steps.map((step) => (
+          <section className="panel guide-step" key={step.page}>
+            <GuideIllustration position={step.imagePosition} />
+            <h2>{step.title}</h2>
+            <p>{step.description}</p>
+            <button
+              type="button"
+              title={step.description}
+              onClick={() => navigate(step.page)}
+            >
+              {step.label}
+            </button>
+          </section>
+        ))}
+      </div>
+      <p className="notice warning setup-warning">
+        <strong>예약 시간에는 기기를 켜 두세요.</strong> 데스크톱 앱을 쓰면{" "}
+        <strong>화면 잠금을 풀고</strong> 입력란을 열어 두세요.
+      </p>
+      {showTour && (
+        <GuideTour onClose={() => setShowTour(false)} navigate={navigate} />
+      )}
     </section>
+  );
+}
+
+export function StartupGuide({ navigate }: { navigate: (page: Page) => void }) {
+  const [open, setOpen] = useState(
+    () => localStorage.getItem(skipGuideKey) !== "1",
+  );
+  if (!open) return null;
+  return (
+    <GuideTour onClose={() => setOpen(false)} navigate={navigate} startup />
+  );
+}
+
+function GuideTour({
+  onClose,
+  navigate,
+  startup = false,
+}: {
+  onClose: () => void;
+  navigate: (page: Page) => void;
+  startup?: boolean;
+}) {
+  const [index, setIndex] = useState(0);
+  const step = steps[index]!;
+  const last = index === steps.length - 1;
+
+  return (
+    <Modal title="처음 사용하기" onClose={onClose}>
+      <div className="modal-message guide-tour" aria-live="polite">
+        <GuideIllustration position={step.imagePosition} />
+        <h3>{step.title}</h3>
+        <p>{step.description}</p>
+        <div className="actions">
+          <button
+            type="button"
+            title={step.description}
+            onClick={() => {
+              onClose();
+              navigate(step.page);
+            }}
+          >
+            {step.label}
+          </button>
+          {index === 0 && <QuickSetup />}
+        </div>
+      </div>
+      <footer className="modal-actions guide-tour-actions">
+        {startup && (
+          <label className="guide-opt-out">
+            <input
+              type="checkbox"
+              onChange={(event) => {
+                if (event.target.checked)
+                  localStorage.setItem(skipGuideKey, "1");
+                else localStorage.removeItem(skipGuideKey);
+              }}
+            />
+            다시 보지 않음
+          </label>
+        )}
+        {index > 0 && (
+          <button
+            type="button"
+            title="이전 단계를 봅니다."
+            onClick={() => setIndex(index - 1)}
+          >
+            이전
+          </button>
+        )}
+        {last ? (
+          <ModalCancelButton className="primary" title="가이드를 마칩니다.">
+            완료
+          </ModalCancelButton>
+        ) : (
+          <button
+            type="button"
+            className="primary"
+            title="다음 단계를 봅니다."
+            data-autofocus
+            onClick={() => setIndex(index + 1)}
+          >
+            다음
+          </button>
+        )}
+      </footer>
+    </Modal>
+  );
+}
+
+function GuideIllustration({ position }: { position: string }) {
+  return (
+    <div
+      className="guide-illustration"
+      aria-hidden="true"
+      data-position={position}
+    />
   );
 }

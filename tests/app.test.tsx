@@ -1,11 +1,14 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import App from "../src/App";
 import { resetAppStore } from "./support/app_store";
 vi.mock("../src/hooks/use_backend", () => ({ useBackend: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
-beforeEach(() => resetAppStore());
+beforeEach(() => {
+  localStorage.setItem("prompt-wakeup.skip-startup-guide", "1");
+  resetAppStore();
+});
 it("예약·실행 기록·설정·가이드 화면을 전환한다", () => {
   render(<App />);
   expect(screen.getByRole("heading", { name: "예약 작업" })).toBeTruthy();
@@ -32,4 +35,23 @@ it("예약·실행 기록·설정·가이드 화면을 전환한다", () => {
   expect(document.activeElement).toBe(
     screen.getByRole("heading", { name: "사용 가이드" }),
   );
+});
+it("시작 가이드를 차례대로 보고 자동 표시를 끌 수 있다", () => {
+  localStorage.removeItem("prompt-wakeup.skip-startup-guide");
+  const app = render(<App />);
+  const guide = within(screen.getByRole("dialog", { name: "처음 사용하기" }));
+  expect(guide.getByRole("heading", { name: "에이전트 연결" })).toBeTruthy();
+  fireEvent.click(guide.getByRole("button", { name: "다음" }));
+  expect(guide.getByRole("heading", { name: "작업 예약" })).toBeTruthy();
+  fireEvent.click(guide.getByRole("button", { name: "다음" }));
+  expect(guide.getByRole("heading", { name: "결과 확인" })).toBeTruthy();
+  fireEvent.click(guide.getByRole("checkbox", { name: "다시 보지 않음" }));
+  fireEvent.click(guide.getByRole("button", { name: "완료" }));
+  app.unmount();
+
+  render(<App />);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "사용 가이드" }));
+  fireEvent.click(screen.getByRole("button", { name: "단계별 가이드" }));
+  expect(screen.getByRole("dialog", { name: "처음 사용하기" })).toBeTruthy();
 });

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { GuidedButton } from "../../components/guided_button";
 import { Modal, ModalCancelButton } from "../../components/modal";
+import { SetupProgress } from "../../components/setup_progress";
 import { useOperation } from "../../hooks/use_operation";
 import { useAppStore } from "../../stores/app_store";
 import { cliKinds, type CliInfo, type CliKind } from "../../types";
@@ -16,7 +17,7 @@ export function QuickSetup() {
       <GuidedButton
         className="primary"
         onClick={() => setOpen(true)}
-        help="선택한 CLI를 설치하거나 찾아서 새 예약의 기본 에이전트로 지정합니다."
+        help="CLI를 설치하고 새 예약의 기본 에이전트로 지정합니다."
       >
         원터치 설정
       </GuidedButton>
@@ -42,7 +43,7 @@ function QuickSetupDialog({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <Modal title="CLI 원터치 설정" onClose={onClose} dismissDisabled={busy}>
+    <Modal title="원터치 설정" onClose={onClose} dismissDisabled={busy}>
       <fieldset className="form-fields" disabled={busy}>
         <label>
           기본으로 사용할 CLI
@@ -63,11 +64,11 @@ function QuickSetupDialog({ onClose }: { onClose: () => void }) {
           </select>
         </label>
         <p className="hint">
-          설치된 CLI를 찾거나 새로 설치해 신규 예약의 기본 AI 에이전트로
-          설정합니다.
-          {available ? "" : " 앱에서 설치하려면 Node.js LTS가 필요합니다."}
+          선택한 에이전트를 새 예약의 기본값으로 저장합니다.
+          {!available && " 설치에는 Node.js LTS가 필요합니다."}
         </p>
         {!available && <CliInstallLinks kind={kind} />}
+        {busy && !connected && <SetupProgress step={0} busy />}
         {connected && (
           <>
             <p role="status">
@@ -76,6 +77,7 @@ function QuickSetupDialog({ onClose }: { onClose: () => void }) {
             <CliReadiness
               kind={connected.kind}
               path={connected.executable_path}
+              setup
             />
           </>
         )}
@@ -86,21 +88,27 @@ function QuickSetupDialog({ onClose }: { onClose: () => void }) {
         )}
       </fieldset>
       <footer className="modal-actions">
-        <ModalCancelButton
-          disabled={busy}
-          help="원터치 설정 창을 닫습니다. 완료한 연결은 저장됩니다."
-        >
-          {connected ? "완료" : "취소"}
-        </ModalCancelButton>
-        <GuidedButton
-          className="primary"
-          disabled={busy || connected !== null}
-          onClick={setup}
-          helpLabel="기본 에이전트로 설정"
-          help="설치와 연결을 완료한 다음 선택한 CLI를 신규 예약의 기본값으로 저장합니다."
-        >
-          {busy ? "설치·연결 중…" : "기본 에이전트로 설정"}
-        </GuidedButton>
+        {connected ? (
+          <ModalCancelButton
+            className="primary"
+            title="원터치 설정을 마칩니다."
+          >
+            완료
+          </ModalCancelButton>
+        ) : (
+          <>
+            <ModalCancelButton disabled={busy}>취소</ModalCancelButton>
+            <button
+              title="CLI를 설치하고 기본 에이전트로 저장합니다."
+              type="button"
+              className="primary"
+              disabled={busy}
+              onClick={setup}
+            >
+              {busy ? "설치·연결 중…" : "기본 에이전트로 설정"}
+            </button>
+          </>
+        )}
       </footer>
     </Modal>
   );

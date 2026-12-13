@@ -1,4 +1,3 @@
-import { GuidedButton } from "../../components/guided_button";
 import { useState, type FormEvent } from "react";
 import { DirectoryField } from "../../components/directory_field";
 import { useOperation } from "../../hooks/use_operation";
@@ -141,15 +140,14 @@ function SettingsForm() {
             설정을 저장했습니다.
           </span>
         )}
-        <GuidedButton
-          help="기본 에이전트, 작업 폴더, 테마와 기록 보관 기간을 저장합니다."
-          helpLabel="설정 저장"
+        <button
+          title="기본 에이전트, 작업 폴더, 테마와 기록 보관 기간을 저장합니다."
           type="submit"
           className="primary"
           disabled={busy || !dirty}
         >
           {busy ? "저장 중…" : "설정 저장"}
-        </GuidedButton>
+        </button>
       </footer>
     </form>
   );

@@ -1,4 +1,3 @@
-import { GuidedButton } from "../../components/guided_button";
 import { useMemo, useState } from "react";
 import { EmptyState } from "../../components/empty_state";
 import { useAppStore } from "../../stores/app_store";
@@ -24,16 +23,15 @@ export function ExecutionList() {
       )}
       {records.length > 0 && <ExecutionRows records={records} />}
       {hasMore && (
-        <GuidedButton
-          help="현재 목록보다 오래된 실행 기록을 추가로 불러옵니다."
-          helpLabel="이전 기록 더 보기"
+        <button
+          title="현재 목록보다 오래된 실행 기록을 추가로 불러옵니다."
           type="button"
           className="load-more"
           disabled={loadingOlder}
           onClick={() => void loadOlder()}
         >
           {loadingOlder ? "기록을 불러오는 중…" : "이전 기록 더 보기"}
-        </GuidedButton>
+        </button>
       )}
     </section>
   );

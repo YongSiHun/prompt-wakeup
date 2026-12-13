@@ -1,11 +1,10 @@
-import { GuidedButton } from "./components/guided_button";
 import { useCallback, useState } from "react";
 import { AppShell, isPage, type Page } from "./components/app_shell";
 import { CloseDialog } from "./components/close_dialog";
 import { ExecutionList } from "./features/executions/execution_list";
 import { SchedulePage } from "./features/schedules/schedule_page";
 import { SettingsPanel } from "./features/settings/settings_panel";
-import { GuidePage } from "./features/guide/guide_page";
+import { GuidePage, StartupGuide } from "./features/guide/guide_page";
 import { useBackend } from "./hooks/use_backend";
 import { useAppStore } from "./stores/app_store";
 
@@ -29,6 +28,7 @@ export default function App() {
   return (
     <AppShell page={page} navigate={setPage}>
       <Screen page={page} navigate={setPage} />
+      <StartupGuide navigate={setPage} />
       {closing && <CloseDialog onClose={() => setClosing(false)} />}
     </AppShell>
   );
@@ -53,13 +53,13 @@ function Screen({
       <div className="empty" role="alert">
         <h1 tabIndex={-1}>작업 정보를 불러오지 못했습니다</h1>
         <p>{error}</p>
-        <GuidedButton
-          help="앱의 예약과 설정을 다시 읽어 옵니다."
+        <button
+          title="앱의 예약과 설정을 다시 읽어 옵니다."
           type="button"
           onClick={() => void refresh()}
         >
           다시 불러오기
-        </GuidedButton>
+        </button>
       </div>
     );
   }

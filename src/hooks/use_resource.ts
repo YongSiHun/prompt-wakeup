@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { errorMessage } from "../lib/errors";
 
 type Resource<T> =
@@ -28,10 +28,10 @@ export function useResource<T>(load: () => Promise<T>) {
   }, [load, attempt]);
 
   // 조회 · 리소스 다시 불러오기
-  function retry() {
+  const retry = useCallback(() => {
     setResource({ status: "loading" });
     setAttempt((count) => count + 1);
-  }
+  }, []);
 
   return { resource, retry };
 }

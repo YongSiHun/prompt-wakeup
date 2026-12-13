@@ -1,12 +1,20 @@
 import { useId, useState, type FormEvent } from "react";
 import { GuidedButton } from "../../components/guided_button";
 import { Modal, ModalCancelButton } from "../../components/modal";
+import { SetupProgress } from "../../components/setup_progress";
 import { useOperation } from "../../hooks/use_operation";
 import { tasks } from "../../services/tasks";
 import { useAppStore } from "../../stores/app_store";
 import { cliKinds, type CliInfo, type CliKind } from "../../types";
 import { cliLabels } from "./cli_service";
 import { CliInstallLinks } from "./cli_install_links";
+import { CliReadiness } from "./cli_readiness";
+
+function connectionLabels(kind: CliKind | undefined, path: string) {
+  if (!kind) return { title: "CLI 에이전트 연결", submitLabel: "연결하기" };
+  if (path) return { title: cliLabels[kind] + " 설정", submitLabel: "저장" };
+  return { title: cliLabels[kind] + " 연결", submitLabel: "연결하기" };
+}
 
 // UI · CLI 실행 파일 연결 폼
 export function CliEditor({
@@ -21,8 +29,10 @@ export function CliEditor({
   onSaved?: (cli: CliInfo) => void;
 }) {
   const pathId = useId();
-  const [kind, setKind] = useState<CliKind | "">(initialKind ?? "");
-  const [path, setPath] = useState(initialPath);
+  const [initial] = useState({ kind: initialKind, path: initialPath });
+  const [kind, setKind] = useState<CliKind | "">(initial.kind ?? "");
+  const [path, setPath] = useState(initial.path);
+  const [connected, setConnected] = useState<CliInfo | null>(null);
   const available = useAppStore((state) =>
     state.clis.some((cli) => cli.kind === kind && cli.available),
   );
@@ -31,9 +41,7 @@ export function CliEditor({
   const install = useOperation();
   const busy = save.busy || browse.busy || install.busy;
   const error = install.error ?? save.error ?? browse.error;
-  const title = initialKind
-    ? cliLabels[initialKind] + " 연결"
-    : "CLI 에이전트 연결";
+  const { title, submitLabel } = connectionLabels(initial.kind, initial.path);
 
   // OS · 실행 파일 선택 결과 반영
   function chooseFile() {
@@ -51,8 +59,8 @@ export function CliEditor({
     browse.clearError();
     void install.run(async () => {
       const cli = await useAppStore.getState().installCli(kind);
+      setConnected(cli);
       onSaved?.(cli);
-      onClose();
     });
   }
 
@@ -69,16 +77,35 @@ export function CliEditor({
     });
   }
 
+  if (connected) {
+    return (
+      <Modal key="connected" title={title} onClose={onClose}>
+        <div className="modal-message">
+          <CliReadiness
+            kind={connected.kind}
+            path={connected.executable_path}
+            setup
+          />
+        </div>
+        <footer className="modal-actions">
+          <ModalCancelButton className="primary" data-autofocus>
+            완료
+          </ModalCancelButton>
+        </footer>
+      </Modal>
+    );
+  }
+
   return (
     <Modal
       title={title}
-      confirmDismiss={kind !== (initialKind ?? "") || path !== initialPath}
+      confirmDismiss={kind !== (initial.kind ?? "") || path !== initial.path}
       dismissDisabled={busy}
       onClose={onClose}
     >
       <form onSubmit={submit}>
         <fieldset className="form-fields" disabled={busy}>
-          {!initialKind && (
+          {!initial.kind && (
             <label>
               AI 에이전트
               <select
@@ -103,15 +130,14 @@ export function CliEditor({
               <GuidedButton
                 className="primary"
                 onClick={installSelected}
-                help="이미 설치된 CLI를 먼저 찾습니다. 없으면 공식 패키지를 설치하고 이 앱에 연결합니다."
+                help="설치된 CLI를 먼저 찾고 필요하면 공식 패키지를 설치합니다."
                 helpLabel="설치하고 연결"
               >
                 {install.busy ? "설치 중…" : "설치하고 연결"}
               </GuidedButton>
+              {install.busy && <SetupProgress step={0} busy />}
               <CliInstallLinks kind={kind} />
-              <p className="hint">
-                앱에서 새로 설치할 때는 Node.js LTS가 필요합니다.
-              </p>
+              <p className="hint">설치에는 Node.js LTS가 필요합니다.</p>
             </div>
           )}
           <div className="path-field">
@@ -122,7 +148,7 @@ export function CliEditor({
                 id={pathId}
                 value={path}
                 title={path}
-                data-autofocus={initialKind ? true : undefined}
+                data-autofocus={initial.kind ? true : undefined}
                 spellCheck={false}
                 onChange={(event) => {
                   save.clearError();
@@ -131,13 +157,13 @@ export function CliEditor({
                 }}
                 placeholder="파일 위치 붙여넣기"
               />
-              <GuidedButton
-                help="설치한 CLI의 실행 파일을 파일 선택 창에서 고릅니다."
+              <button
+                title="설치한 CLI의 실행 파일을 파일 선택 창에서 고릅니다."
                 type="button"
                 onClick={() => void chooseFile()}
               >
                 파일 선택
-              </GuidedButton>
+              </button>
             </div>
           </div>
           <p className="hint">설치한 CLI 에이전트의 실행 파일을 선택하세요.</p>
@@ -149,15 +175,14 @@ export function CliEditor({
         </fieldset>
         <footer className="modal-actions">
           <ModalCancelButton disabled={busy}>취소</ModalCancelButton>
-          <GuidedButton
-            help="지정한 파일이 선택한 CLI인지 버전을 확인한 후 연결합니다."
-            helpLabel="연결하기"
+          <button
+            title="지정한 파일이 선택한 CLI인지 버전을 확인한 후 연결합니다."
             type="submit"
             className="primary"
             disabled={busy}
           >
-            {save.busy ? "확인 중…" : "연결하기"}
-          </GuidedButton>
+            {save.busy ? "확인 중…" : submitLabel}
+          </button>
         </footer>
       </form>
     </Modal>

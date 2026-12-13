@@ -1,4 +1,3 @@
-import { GuidedButton } from "./guided_button";
 import { useEffect, useRef, type ReactNode } from "react";
 import appIcon from "../../src-tauri/icons/icon.png";
 import { useAppStore } from "../stores/app_store";
@@ -11,12 +10,6 @@ const pages = {
 };
 export type Page = keyof typeof pages;
 const navigation = Object.keys(pages) as Page[];
-const pageHelp: Record<Page, string> = {
-  schedules: "새 작업을 예약하고 예정된 작업을 수정하거나 바로 실행합니다.",
-  executions: "이미 실행한 작업의 상태와 출력, 실패 이유를 확인합니다.",
-  settings: "기본 에이전트를 설정하고 CLI나 데스크톱 앱을 설치·연결합니다.",
-  guide: "처음 연결하는 방법부터 예약과 결과 확인까지 순서대로 볼 수 있습니다.",
-};
 
 // 탐색 · 메뉴 경로 검증
 export function isPage(value: string): value is Page {
@@ -58,9 +51,8 @@ export function AppShell({
         </div>
         <nav aria-label="주 메뉴">
           {navigation.map((id) => (
-            <GuidedButton
-              help={pageHelp[id]}
-              helpLabel={pages[id]}
+            <button
+              title={pages[id] + " 화면으로 이동"}
               type="button"
               key={id}
               aria-current={page === id ? "page" : undefined}
@@ -68,7 +60,7 @@ export function AppShell({
             >
               <span className={"nav-icon " + id} aria-hidden="true" />
               {pages[id]}
-            </GuidedButton>
+            </button>
           ))}
         </nav>
       </aside>
@@ -92,15 +84,15 @@ function Alerts() {
       {error && (
         <div role="alert" className="notice error">
           <span>{error}</span>
-          <GuidedButton
-            help="화면 위 오류 알림을 닫습니다."
+          <button
+            title="화면 위 오류 알림을 닫습니다."
             type="button"
             className="icon-button"
             aria-label="오류 알림 닫기"
             onClick={() => setError(null)}
           >
             ×
-          </GuidedButton>
+          </button>
         </div>
       )}
       {warnings?.map((warning) => (

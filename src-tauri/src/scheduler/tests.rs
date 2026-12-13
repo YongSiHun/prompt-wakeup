@@ -25,6 +25,54 @@ fn quick_setup_reuses_an_installed_cli_and_saves_the_new_default() {
         Some(CliKind::Codex)
     );
 }
+fn managed_codex(manager: &SchedulerManager) -> (std::path::PathBuf, ScheduleInput) {
+    let prefix = ai_cli::installation_prefix(&manager.repository.root, CliKind::Codex);
+    let bin = if cfg!(windows) {
+        prefix.clone()
+    } else {
+        prefix.join("bin")
+    };
+    std::fs::create_dir_all(&bin).unwrap();
+    let job = input(&bin);
+    let path = crate::test_support::cli_path(&bin)
+        .to_string_lossy()
+        .into_owned();
+    assert!(
+        manager
+            .register_cli(CliKind::Codex, path)
+            .unwrap()
+            .managed_install
+    );
+    manager.install_cli(CliKind::Codex, true).unwrap();
+    (prefix, job)
+}
+
+#[test]
+fn managed_cli_removal_protects_pending_jobs() {
+    let (_directory, manager) = setup();
+    let (prefix, job) = managed_codex(&manager);
+    manager.upsert(None, job).unwrap();
+    assert!(manager.uninstall_cli(CliKind::Codex).is_err());
+    assert!(prefix.is_dir());
+}
+
+#[test]
+fn managed_cli_removal_clears_the_connection_and_default() {
+    let (_directory, manager) = setup();
+    let (prefix, _) = managed_codex(&manager);
+    let info = manager.uninstall_cli(CliKind::Codex).unwrap();
+    let saved = manager.repository.snapshot().unwrap();
+    assert_eq!(
+        (
+            info.managed_install,
+            prefix.exists(),
+            saved.settings.default_cli,
+            saved.settings.custom_cli_paths.get("codex")
+        ),
+        (false, false, None, None)
+    );
+}
+
 // 테스트 · dispatch due
 fn dispatch_due(manager: &SchedulerManager) {
     for id in manager.tick(Utc::now(), false).unwrap().due {

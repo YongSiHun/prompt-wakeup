@@ -10,19 +10,16 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
-import { GuidedButton } from "./guided_button";
 
 const DismissContext = createContext<() => void>(() => {});
 
 // UI · 대화상자 닫기 요청
 export function ModalCancelButton({
-  help = "이 창을 닫고 이전 화면으로 돌아갑니다.",
+  title = "이 창을 닫고 이전 화면으로 돌아갑니다.",
   ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & { help?: string }) {
+}: ButtonHTMLAttributes<HTMLButtonElement>) {
   const dismiss = useContext(DismissContext);
-  return (
-    <GuidedButton {...props} type="button" onClick={dismiss} help={help} />
-  );
+  return <button {...props} type="button" title={title} onClick={dismiss} />;
 }
 
 // UI · 대화상자 외부 클릭 판별
@@ -101,8 +98,8 @@ export function Modal({
       >
         <header className="modal-heading">
           <h2 id={titleId}>{title}</h2>
-          <GuidedButton
-            help="대화상자를 닫습니다. 편집한 내용이 있으면 버리기 전에 확인합니다."
+          <button
+            title="이 창을 닫습니다."
             type="button"
             className="icon-button"
             aria-label="닫기"
@@ -110,7 +107,7 @@ export function Modal({
             onClick={requestDismiss}
           >
             ×
-          </GuidedButton>
+          </button>
         </header>
         <DismissContext.Provider value={requestDismiss}>
           {children}
@@ -123,21 +120,16 @@ export function Modal({
         >
           <p className="modal-message">닫으면 작성 중인 내용이 사라집니다.</p>
           <footer className="modal-actions">
-            <ModalCancelButton
-              data-autofocus
-              help="작성 중인 내용을 유지하고 편집 화면으로 돌아갑니다."
-            >
-              계속 작성
-            </ModalCancelButton>
-            <GuidedButton
-              help="작성한 변경 내용을 버리고 대화상자를 닫습니다."
+            <ModalCancelButton data-autofocus>계속 작성</ModalCancelButton>
+            <button
+              title="작성한 변경 내용을 버리고 대화상자를 닫습니다."
               type="button"
               className="danger"
               disabled={dismissDisabled}
               onClick={onClose}
             >
               저장하지 않고 닫기
-            </GuidedButton>
+            </button>
           </footer>
         </Modal>
       )}

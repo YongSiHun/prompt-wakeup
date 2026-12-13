@@ -29,6 +29,8 @@ pub fn run() {
             commands::clis::detect_clis,
             commands::clis::manual_cli,
             commands::clis::install_cli,
+            commands::clis::uninstall_cli,
+            commands::clis::open_cli_login,
             commands::clis::check_cli_setup,
             commands::setup::open_setup_page,
             commands::desktop_apps::installed_desktop_apps,

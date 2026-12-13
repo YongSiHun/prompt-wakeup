@@ -1,5 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
+import { deferred } from "../../support/deferred";
+import type { CliInfo } from "../../../src/types";
 import { invoke } from "@tauri-apps/api/core";
 import { GuidePage } from "../../../src/features/guide/guide_page";
 import { useAppStore } from "../../../src/stores/app_store";
@@ -14,12 +16,16 @@ beforeEach(() => {
   vi.mocked(invoke).mockReset();
 });
 
-it("가이드의 물음표를 누르면 말풍선을 표시하고 Escape로 닫는다", () => {
+it("원터치 설정에만 물음표를 표시하고 이동 버튼에 마우스 설명을 둔다", () => {
   const navigate = vi.fn();
   render(<GuidePage navigate={navigate} />);
-  const help = screen.getByRole("button", { name: "설정 열기 도움말" });
+  expect(screen.queryByRole("button", { name: "설정 열기 도움말" })).toBeNull();
+  expect(
+    screen.getByRole("button", { name: "설정 열기" }).getAttribute("title"),
+  ).toBeTruthy();
+  const help = screen.getByRole("button", { name: "원터치 설정 도움말" });
   fireEvent.click(help);
-  expect(screen.getByRole("tooltip").textContent).toContain("로그인 점검");
+  expect(screen.getByRole("tooltip").textContent).toContain("기본 에이전트");
   expect(navigate).not.toHaveBeenCalled();
   fireEvent.keyDown(help, { key: "Escape" });
   expect(screen.queryByRole("tooltip")).toBeNull();
@@ -33,10 +39,13 @@ it("원터치 설정은 선택한 CLI를 기본값으로 저장하고 확인 결
     kind: "claude",
     executable_path: "C:/test/claude.cmd",
   });
+  const installation = deferred<CliInfo>();
   vi.mocked(invoke).mockImplementation(async (command) => {
     switch (command) {
       case "install_cli":
-        return cli;
+        return installation.promise;
+      case "open_cli_login":
+        return;
       case "snapshot":
         return makeSnapshot({
           settings: makeSettings({ default_cli: "claude" }),
@@ -49,7 +58,7 @@ it("원터치 설정은 선택한 CLI를 기본값으로 저장하고 확인 결
   });
   render(<GuidePage navigate={vi.fn()} />);
   fireEvent.click(screen.getByRole("button", { name: "원터치 설정" }));
-  const dialog = screen.getByRole("dialog", { name: "CLI 원터치 설정" });
+  const dialog = screen.getByRole("dialog", { name: "원터치 설정" });
   fireEvent.change(within(dialog).getByLabelText("기본으로 사용할 CLI"), {
     target: { value: "claude" },
   });
@@ -57,9 +66,18 @@ it("원터치 설정은 선택한 CLI를 기본값으로 저장하고 확인 결
     within(dialog).getByRole("button", { name: "기본 에이전트로 설정" }),
   );
 
+  const installing = within(dialog).getByText("설치·연결", { selector: "li" });
+  expect(installing.getAttribute("aria-current")).toBe("step");
+  expect(installing.getAttribute("aria-busy")).toBe("true");
+  installation.resolve(cli);
+  expect(await within(dialog).findByText("로그인이 필요합니다.")).toBeTruthy();
+  expect(invoke).toHaveBeenCalledWith("open_cli_login", {
+    kind: "claude",
+    path: cli.executable_path,
+  });
   expect(
-    await within(dialog).findByText("CLI 로그인이 필요합니다."),
-  ).toBeTruthy();
+    within(dialog).queryByRole("button", { name: "닫기 도움말" }),
+  ).toBeNull();
   expect(invoke).toHaveBeenCalledWith("install_cli", {
     kind: "claude",
     makeDefault: true,

@@ -1,15 +1,27 @@
 import { useMemo } from "react";
 import { useAppStore } from "../../stores/app_store";
-import type {
-  AgentValue,
-  DesktopApp,
-  DesktopConnection,
-  InstalledApp,
-  Settings,
+import {
+  cliKinds,
+  type AgentValue,
+  type CliKind,
+  type DesktopApp,
+  type DesktopConnection,
+  type InstalledApp,
+  type Settings,
 } from "../../types";
 
 const knownAgents =
   /\b(codex|chatgpt|claude|gemini|cursor|windsurf|copilot|perplexity|lm studio|ollama)\b/i;
+
+export const desktopProviders = {
+  codex: { label: "ChatGPT · Codex", installed: /^(ChatGPT|Codex)\b/i },
+  claude: { label: "Claude Desktop", installed: /^Claude\b/i },
+  gemini: { label: "Gemini", installed: /^Gemini\b/i },
+} satisfies Record<CliKind, { label: string; installed: RegExp }>;
+
+export function desktopProvider(name: string) {
+  return cliKinds.find((kind) => desktopProviders[kind].installed.test(name));
+}
 
 export const installedPrefix = "installed:";
 export const desktopValue = (id: string) => `app:${id}` as const;

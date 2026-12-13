@@ -28,9 +28,17 @@ impl SetupPage {
             }
             Self::CodexDesktop => "https://chatgpt.com/download/",
             Self::ClaudeDesktop => "https://claude.com/download",
-            Self::GeminiDesktop => "https://gemini.google/desktop/",
+            Self::GeminiDesktop => gemini_download(),
             Self::NodeJs => "https://nodejs.org/en/download",
         }
+    }
+}
+
+fn gemini_download() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "https://gemini.google/mac"
+    } else {
+        "https://gemini.google/desktop/"
     }
 }
 

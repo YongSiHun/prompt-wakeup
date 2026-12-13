@@ -94,7 +94,19 @@ fn gemini_status() -> AuthStatus {
     {
         AuthStatus::CredentialsConfigured
     } else {
-        AuthStatus::Unverified
+        gemini_cached_auth(dirs::home_dir().as_deref())
+    }
+}
+
+fn gemini_cached_auth(home: Option<&Path>) -> AuthStatus {
+    let Some(home) = home else {
+        return AuthStatus::Unverified;
+    };
+    // A nonempty OAuth cache indicates configured credentials. Gemini validates them at runtime.
+    match home.join(".gemini").join("oauth_creds.json").metadata() {
+        Ok(cache) if cache.is_file() && cache.len() > 2 => AuthStatus::CredentialsConfigured,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => AuthStatus::LoginRequired,
+        _ => AuthStatus::Unverified,
     }
 }
 

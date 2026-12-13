@@ -1,4 +1,3 @@
-import { GuidedButton } from "./guided_button";
 import { useId } from "react";
 import { useOperation } from "../hooks/use_operation";
 import { tasks } from "../services/tasks";
@@ -43,14 +42,14 @@ export function DirectoryField({
             onChange(event.target.value);
           }}
         />
-        <GuidedButton
-          help="파일 탐색 창에서 작업을 실행할 폴더를 고릅니다."
+        <button
+          title="파일 탐색 창에서 작업을 실행할 폴더를 고릅니다."
           type="button"
           disabled={busy}
           onClick={() => void choose()}
         >
           폴더 선택
-        </GuidedButton>
+        </button>
       </div>
       {error && (
         <p id={id + "-error"} className="field-error" role="alert">

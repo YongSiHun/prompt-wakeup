@@ -69,6 +69,10 @@ export const tasks = {
     desktop.request<CliInfo>("manual_cli", { kind, path: path.trim() }),
   installCli: (kind: CliKind, makeDefault: boolean) =>
     desktop.request<CliInfo>("install_cli", { kind, makeDefault }),
+  uninstallCli: (kind: CliKind) =>
+    desktop.request<CliInfo>("uninstall_cli", { kind }),
+  openCliLogin: (kind: CliKind, path: string) =>
+    desktop.request<void>("open_cli_login", { kind, path }),
   checkCliSetup: (kind: CliKind, path: string, directory?: string) =>
     desktop.request<CliPreflight>("check_cli_setup", {
       kind,

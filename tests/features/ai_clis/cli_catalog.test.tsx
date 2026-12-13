@@ -9,7 +9,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import { CliCatalog } from "../../../src/features/ai_clis/cli_catalog";
 import { useAppStore } from "../../../src/stores/app_store";
-import { makeCli } from "../../support/fixtures";
+import { makeCli, makeSnapshot } from "../../support/fixtures";
 import { resetAppStore } from "../../support/app_store";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
@@ -47,7 +47,7 @@ it("재탐색 버튼이 탐색을 요청한다", () => {
   useAppStore.setState({ detect });
   render(<CliCatalog />);
   fireEvent.click(
-    screen.getByRole("button", { name: "설치된 CLI 에이전트 찾기" }),
+    screen.getByRole("button", { name: "CLI 에이전트 다시 찾기" }),
   );
   expect(detect).toHaveBeenCalledOnce();
 });
@@ -67,7 +67,7 @@ it("확인에 실패한 경로와 수정 동작을 해당 CLI에 표시한다", 
   const row = screen.getByText("Gemini CLI").closest("article")!;
   expect(within(row).getByText("실행 파일 없음")).toBeTruthy();
   expect(
-    within(row).getByRole("button", { name: "Gemini CLI 연결 변경" }),
+    within(row).getByRole("button", { name: "Gemini CLI 설정" }),
   ).toBeTruthy();
 });
 
@@ -92,6 +92,7 @@ it("CLI를 설치해 연결한 뒤 로그인 여부를 확인한다", async () =
   let signedIn = false;
   vi.mocked(invoke).mockImplementation(async (command) => {
     if (command === "install_cli") return cli;
+    if (command === "open_cli_login") return;
     if (command === "check_cli_setup") {
       return {
         auth: signedIn ? "signed_in" : "login_required",
@@ -104,15 +105,57 @@ it("CLI를 설치해 연결한 뒤 로그인 여부를 확인한다", async () =
   fireEvent.click(screen.getByRole("button", { name: "Codex CLI 설치·연결" }));
   fireEvent.click(screen.getByRole("button", { name: "설치하고 연결" }));
 
-  expect(await screen.findByText("CLI 로그인이 필요합니다.")).toBeTruthy();
+  const loginMessage = await waitFor(() =>
+    within(screen.getByRole("dialog", { name: "Codex CLI 연결" })).getByText(
+      "열린 창에서 계정에 로그인하세요.",
+    ),
+  );
+  const dialog = loginMessage.closest("dialog")!;
+  expect(within(dialog).getByText("로그인이 필요합니다.")).toBeTruthy();
+  expect(invoke).toHaveBeenCalledWith("open_cli_login", {
+    kind: "codex",
+    path: cli.executable_path,
+  });
   expect(invoke).toHaveBeenCalledWith("install_cli", {
     kind: "codex",
     makeDefault: false,
   });
   expect(screen.getByText(cli.executable_path)).toBeTruthy();
   signedIn = true;
-  fireEvent.click(screen.getByRole("button", { name: "준비 다시 확인" }));
+  fireEvent(window, new Event("focus"));
   expect(
-    await screen.findByText("CLI에 저장된 인증을 확인했습니다."),
+    await within(dialog).findByText("로그인을 확인했습니다."),
   ).toBeTruthy();
+});
+it("앱에서 설치한 CLI만 제거할 수 있고 제거 후 목록을 갱신한다", async () => {
+  const installed = makeCli({ managed_install: true });
+  const external = makeCli({ kind: "claude" });
+  useAppStore.setState({ clis: [installed, external] });
+  vi.mocked(invoke).mockImplementation(async (command) => {
+    if (command === "check_cli_setup")
+      return { auth: "signed_in", directory_issue: null };
+    if (command === "uninstall_cli")
+      return makeCli({ available: false, executable_path: "", version: null });
+    if (command === "snapshot") return makeSnapshot();
+    throw new Error("Unexpected command " + command);
+  });
+
+  render(<CliCatalog />);
+  expect(
+    screen.queryByRole("button", { name: "Claude Code 설치 제거" }),
+  ).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Codex CLI 설치 제거" }));
+  const confirmation = screen.getByRole("dialog", {
+    name: "CLI 설치를 제거할까요?",
+  });
+  fireEvent.click(
+    within(confirmation).getByRole("button", { name: "설치 제거" }),
+  );
+  await waitFor(() => {
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Codex CLI 설치·연결" }),
+    ).toBeTruthy();
+  });
+  expect(invoke).toHaveBeenCalledWith("uninstall_cli", { kind: "codex" });
 });

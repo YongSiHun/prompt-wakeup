@@ -1,4 +1,3 @@
-import { GuidedButton } from "../../components/guided_button";
 import { useState, type FormEvent } from "react";
 import { DirectoryField } from "../../components/directory_field";
 import { Modal, ModalCancelButton } from "../../components/modal";
@@ -119,21 +118,20 @@ export function ScheduleForm({
             />
           </label>
           <div className="actions">
-            <GuidedButton
-              help="설치한 데스크톱 앱을 찾아 이 예약에 연결할 수 있습니다."
+            <button
+              title="설치한 데스크톱 앱을 찾아 이 예약에 연결할 수 있습니다."
               type="button"
               onClick={() => setEditor("desktop-new")}
             >
               데스크톱 앱 추가
-            </GuidedButton>
-            <GuidedButton
-              help="데스크톱 앱의 입력 설정을 변경하거나 CLI를 설치·연결합니다."
-              helpLabel={agentSettingsLabel(Boolean(desktop), Boolean(cliPath))}
+            </button>
+            <button
+              title="데스크톱 앱의 입력 설정을 변경하거나 CLI를 설치·연결합니다."
               type="button"
               onClick={() => setEditor(desktop ? "desktop-edit" : "cli")}
             >
               {agentSettingsLabel(Boolean(desktop), Boolean(cliPath))}
-            </GuidedButton>
+            </button>
           </div>
           {desktop ? (
             <DesktopReadiness key={desktop.id} app={desktop} />
@@ -172,9 +170,9 @@ export function ScheduleForm({
             value={draft.time}
             onChange={(time) => update("time", time)}
           />
-          <p className="hint">
-            예약한 시간에 PromptWakeup이 꺼져 있거나 기기가 절전 중이면 작업을
-            건너뜁니다.
+          <p className="notice warning setup-warning">
+            예약 시간에는 <strong>기기와 PromptWakeup을 켜 두세요.</strong> 절전
+            중에는 실행할 수 없습니다.
           </p>
           {error && (
             <p className="notice error" role="alert">
@@ -184,15 +182,14 @@ export function ScheduleForm({
         </fieldset>
         <footer className="modal-actions">
           <ModalCancelButton disabled={busy}>취소</ModalCancelButton>
-          <GuidedButton
-            help="작성한 요청을 지정 시각에 실행하도록 저장합니다."
-            helpLabel="예약 저장"
+          <button
+            title="작성한 요청을 지정 시각에 실행하도록 저장합니다."
             type="submit"
             className="primary"
             disabled={busy}
           >
             {busy ? "저장 중…" : "예약 저장"}
-          </GuidedButton>
+          </button>
         </footer>
       </form>
       <ConnectionEditor

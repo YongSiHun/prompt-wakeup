@@ -44,6 +44,7 @@ interface Store {
   setError: (error: string | null) => void;
   registerCli: (kind: CliKind, path: string) => Promise<CliInfo>;
   installCli: (kind: CliKind, makeDefault?: boolean) => Promise<CliInfo>;
+  uninstallCli: (kind: CliKind) => Promise<void>;
 }
 
 let refreshRequest: Promise<void> | null = null;
@@ -239,6 +240,11 @@ async function installCli(kind: CliKind, makeDefault = false) {
   return cli;
 }
 
+async function uninstallCli(kind: CliKind) {
+  rememberCli(await tasks.uninstallCli(kind));
+  await refresh();
+}
+
 export const useAppStore = create<Store>((set) => ({
   data: null,
   loadError: null,
@@ -267,6 +273,7 @@ export const useAppStore = create<Store>((set) => ({
   saveSettings: (settings) => perform(() => tasks.saveSettings(settings)),
   registerCli,
   installCli,
+  uninstallCli,
   // 오류 · 앱 공통 오류 갱신
   setError: (error) => set({ error }),
 }));

@@ -28,6 +28,7 @@ export interface CliInfo {
   kind: CliKind;
   executable_path: string;
   available: boolean;
+  managed_install: boolean;
   version: string | null;
   validation_error: string | null;
 }

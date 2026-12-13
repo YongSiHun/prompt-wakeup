@@ -5,6 +5,7 @@ mod reconciliation;
 mod schedule_service;
 mod settings_service;
 use crate::{
+    ai_cli,
     execution::{launcher, ExecutionService},
     models::*,
     security::require,
@@ -17,6 +18,7 @@ pub use queries::{AppSnapshot, SavedPrompt};
 use schedule_service::ScheduleService;
 pub use settings_service::Preferences;
 use settings_service::SettingsService;
+use std::path::Path;
 use std::sync::{
     atomic::{AtomicBool, AtomicI64, Ordering},
     Arc, Mutex, MutexGuard,
@@ -83,7 +85,12 @@ impl SchedulerManager {
     // 상태 · ID별 예약 저장
     pub fn upsert(&self, id: Option<String>, input: ScheduleInput) -> Result<()> {
         ScheduleService::validate(&input)?;
-        self.edit_state(|state| ScheduleService::upsert(state, id, input))
+        self.edit_state(|state| {
+            if let ScheduleTarget::Cli { cli, cli_path, .. } = &input.target {
+                ai_cli::validate_identity(*cli, cli_path)?;
+            }
+            ScheduleService::upsert(state, id, input)
+        })
     }
     // 상태 · 예약 동작 분기
     pub fn action(&self, id: String, action: &str) -> Result<()> {
@@ -113,26 +120,59 @@ impl SchedulerManager {
 
     // CLI · 현재 설정 기준 실행 파일 검색
     pub fn detect_clis(&self) -> Result<Vec<CliInfo>> {
-        Ok(crate::ai_cli::detect(&self.current_settings()?))
+        Ok(ai_cli::detect(
+            &self.repository.root,
+            &self.current_settings()?,
+        ))
     }
 
     // CLI · 검증된 연결 경로 저장
     pub fn register_cli(&self, kind: CliKind, path: String) -> Result<CliInfo> {
-        self.save_cli_connection(crate::ai_cli::inspect(kind, path), false)
+        let root = &self.repository.root;
+        let _operation = ai_cli::lock_installation(root, kind)?;
+        self.save_cli_connection(ai_cli::inspect(kind, path), false)
     }
 
     pub fn install_cli(&self, kind: CliKind, make_default: bool) -> Result<CliInfo> {
+        let root = &self.repository.root;
+        let _operation = ai_cli::lock_installation(root, kind)?;
         let mut settings = self.current_settings()?;
-        let mut existing = crate::ai_cli::detect_one(kind, &settings);
+        let mut existing = ai_cli::detect_one(kind, &settings);
         if !existing.available && settings.custom_cli_paths.remove(kind.name()).is_some() {
-            existing = crate::ai_cli::detect_one(kind, &settings);
+            existing = ai_cli::detect_one(kind, &settings);
         }
         let info = if existing.available {
             existing
         } else {
-            crate::ai_cli::install_cli(&self.repository.root, kind)?
+            ai_cli::install_cli(root, kind)?
         };
         self.save_cli_connection(info, make_default)
+    }
+
+    pub fn uninstall_cli(&self, kind: CliKind) -> Result<CliInfo> {
+        let root = &self.repository.root;
+        let _operation = ai_cli::lock_installation(root, kind)?;
+        let prefix = ai_cli::installation_prefix(root, kind);
+        let mut state = self.lock()?;
+        require(
+            !state.schedules.iter().any(|schedule| uses_installation(schedule, &prefix)),
+            "이 CLI를 사용하는 예약이 있습니다. 예약의 에이전트를 변경하거나 실행이 끝난 뒤 다시 시도하세요.",
+        )?;
+        let mut settings = state.settings.clone();
+        forget_removed_cli(&mut settings, kind, &prefix);
+        let removed = ai_cli::uninstall(root, kind, || {
+            if settings != state.settings {
+                self.repository.save("settings.json", &settings)?;
+                state.settings = settings.clone();
+            }
+            Ok(())
+        })?;
+        drop(state);
+        drop(removed);
+        Ok(ai_cli::with_installation(
+            root,
+            ai_cli::detect_one(kind, &settings),
+        ))
     }
 
     fn save_cli_connection(&self, info: CliInfo, make_default: bool) -> Result<CliInfo> {
@@ -150,7 +190,7 @@ impl SchedulerManager {
             }
             Ok(settings)
         })?;
-        Ok(info)
+        Ok(ai_cli::with_installation(&self.repository.root, info))
     }
 
     // 설정 · 기존 상태를 기준으로 변경 저장
@@ -268,6 +308,36 @@ impl SchedulerManager {
         self.repository.save("settings.json", &state.settings)
     }
 }
+fn uses_installation(schedule: &Schedule, prefix: &Path) -> bool {
+    if schedule.status != ScheduleStatus::Pending && !schedule.status.is_running() {
+        return false;
+    }
+    matches!(&schedule.input.target, ScheduleTarget::Cli { cli_path, .. } if is_inside_installation(cli_path, prefix))
+}
+
+fn is_inside_installation(path: &str, prefix: &Path) -> bool {
+    let path = Path::new(path);
+    path.starts_with(prefix)
+        || path.canonicalize().is_ok_and(|actual| {
+            prefix
+                .canonicalize()
+                .is_ok_and(|folder| actual.starts_with(folder))
+        })
+}
+
+fn forget_removed_cli(settings: &mut Settings, kind: CliKind, prefix: &Path) {
+    if settings
+        .custom_cli_paths
+        .get(kind.name())
+        .is_some_and(|path| is_inside_installation(path, prefix))
+    {
+        settings.custom_cli_paths.remove(kind.name());
+        if settings.default_cli == Some(kind) {
+            settings.default_cli = None;
+        }
+    }
+}
+
 // 상태 · 주기 변경 감지
 fn interval_changed(interval: &AtomicI64, next: i64) -> bool {
     interval.swap(next, Ordering::Relaxed) != next

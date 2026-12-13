@@ -123,6 +123,8 @@ pub struct CliInfo {
     pub kind: CliKind,
     pub executable_path: String,
     pub available: bool,
+    #[serde(default)]
+    pub managed_install: bool,
     pub version: Option<String>,
     pub validation_error: Option<String>,
 }
