@@ -19,6 +19,7 @@ pub(crate) fn input(directory: &Path) -> ScheduleInput {
             agent: ScheduleAgent {
                 cli: CliKind::Codex.into(),
                 cli_options: None,
+                integrations: AgentIntegrations::default(),
                 role: None,
                 nickname: String::new(),
                 cli_path: cli.to_string_lossy().into(),

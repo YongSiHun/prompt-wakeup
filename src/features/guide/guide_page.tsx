@@ -63,6 +63,48 @@ export function GuidePage({ navigate }: { navigate: (page: Page) => void }) {
         </ul>
       </GuideSection>
       <GuideSection
+        title="스킬·MCP 사용 조건"
+        action="설정으로 이동"
+        onNavigate={() => navigate("settings")}
+      >
+        <p>
+          <strong>설정 → CLI 에이전트 → 스킬·MCP</strong>에서 에이전트별로
+          파일을 등록하세요.
+        </p>
+        <ul>
+          <li>
+            <strong>스킬 파일</strong>은 UTF-8 Markdown(<code>.md</code>,{" "}
+            <code>.markdown</code>)을 사용하세요. 실행할 때 원본을 읽어 해당
+            에이전트의 요청에 첨부합니다.
+          </li>
+          <li>
+            <strong>MCP 설정 파일</strong>은 <code>mcpServers</code>가 들어 있는
+            UTF-8 JSON을 선택하세요. Codex에서 MCP를 사용하려면 CLI 0.134.0
+            이상이 필요합니다. Codex는 <code>[mcp_servers]</code>가 들어 있는
+            TOML도 읽으며 stdio와 Streamable HTTP 서버를 지원합니다. 같은
+            에이전트에 등록하는 여러 MCP 파일에는 서로 다른 서버 이름을
+            사용하세요.
+          </li>
+          <li>
+            <strong>등록 한도</strong>는 에이전트당 스킬 파일 합계 1 MB, MCP
+            설정 파일 합계 1 MB입니다. 두 목록의 파일 경로 합계는 32 KiB까지
+            저장할 수 있습니다.
+          </li>
+          <li>
+            <strong>설정 변경</strong>은 다음 실행부터 적용됩니다. 파일을
+            옮겼다면 이전 경로를 목록에서 제거하고 새 경로를 등록하세요.
+            오케스트레이션에서는 등록한 MCP를 작업 실행 단계에 적용합니다.
+          </li>
+          <li>
+            <strong>직접 연결한 CLI</strong>에는 MCP 설정 파일 옵션과{" "}
+            <code>{"{mcp_config}"}</code>를 실행 인수에 각각 한 줄로 입력하세요.
+            스크립트에서는 <code>PROMPT_WAKEUP_MCP_CONFIG</code>로 파일 경로를
+            읽을 수 있습니다. 실행 인수를 바꿨다면 대기 중인 예약도 다시
+            저장하세요.
+          </li>
+        </ul>
+      </GuideSection>
+      <GuideSection
         title="예약 만들기"
         action="예약 작업 열기"
         onNavigate={() => navigate("schedules")}
@@ -147,7 +189,7 @@ function GuideSection({
   title: string;
   action: string;
   onNavigate: () => void;
-  example: ReactNode;
+  example?: ReactNode;
   children: ReactNode;
 }) {
   return (

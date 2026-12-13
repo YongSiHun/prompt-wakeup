@@ -1,6 +1,7 @@
 #[cfg(target_os = "macos")]
 mod environment;
 mod install;
+mod integrations;
 mod login;
 mod readiness;
 mod user_path;
@@ -16,6 +17,7 @@ pub(crate) use install::{
     installed_path as installation_executable, lock as lock_installation,
     prefix as installation_prefix, uninstall,
 };
+pub(crate) use integrations::{skill_context, validate_integrations};
 pub use login::open_login;
 pub use readiness::CliReadiness;
 use std::{
@@ -150,18 +152,18 @@ pub fn validate_identity(kind: CliKind, path: &str) -> Result<()> {
 }
 // CLI · 안전한 명령 구성
 pub fn command(path: &str, arguments: &[String]) -> Result<Command> {
-    command_with_directories(path, arguments, &[])
+    command_with_path_arguments(path, arguments, &[])
 }
 
-fn command_with_directories(
+fn command_with_path_arguments(
     path: &str,
     arguments: &[String],
-    _directories: &[String],
+    _paths: &[String],
 ) -> Result<Command> {
     SecurityValidator::executable(path)?;
     #[cfg(windows)]
     if crate::security::is_batch(path) {
-        return batch_command(path, arguments, _directories);
+        return batch_command(path, arguments, _paths);
     }
     let mut command = Command::new(path);
     command.args(arguments);
@@ -171,13 +173,13 @@ fn command_with_directories(
 }
 #[cfg(windows)]
 // OS · 검증된 batch 명령 구성
-fn batch_command(path: &str, arguments: &[String], directories: &[String]) -> Result<Command> {
+fn batch_command(path: &str, arguments: &[String], paths: &[String]) -> Result<Command> {
     use std::os::windows::process::CommandExt;
     require(
         !path.contains(['%', '!', '&', '|', '<', '>', '^', '"']),
         "파일 위치에 사용할 수 없는 문자가 있습니다. .exe로 끝나는 실행 파일을 선택하세요.",
     )?;
-    validate_batch_arguments(arguments, directories)?;
+    validate_batch_arguments(arguments, paths)?;
     let quoted = arguments
         .iter()
         .map(|value| format!("\"{value}\""))
@@ -194,12 +196,12 @@ fn batch_command(path: &str, arguments: &[String], directories: &[String]) -> Re
     Ok(command)
 }
 #[cfg(windows)]
-fn validate_batch_arguments(arguments: &[String], directories: &[String]) -> Result<()> {
+fn validate_batch_arguments(arguments: &[String], paths: &[String]) -> Result<()> {
     require(
         arguments.iter().all(|value| {
             value.chars().all(safe_argument)
-                || directories.iter().any(|path| {
-                    directory_argument(path) == *value && safe_batch_directory_argument(value)
+                || paths.iter().any(|path| {
+                    directory_argument(path) == *value && safe_batch_path_argument(value)
                 })
         }),
         "경로에 이 CLI 실행 파일과 함께 사용할 수 없는 문자가 있습니다. 다른 폴더나 .exe 실행 파일을 선택하세요.",
@@ -207,7 +209,7 @@ fn validate_batch_arguments(arguments: &[String], directories: &[String]) -> Res
 }
 
 #[cfg(windows)]
-fn safe_batch_directory_argument(value: &str) -> bool {
+fn safe_batch_path_argument(value: &str) -> bool {
     // The path is passed as one quoted argument to the Windows launcher.
     !value
         .chars()
@@ -346,7 +348,15 @@ fn validate_custom(path: &str, options: &CustomCliOptions) -> Result<()> {
         }),
         "Windows에서는 .exe, .cmd 또는 .bat 실행 파일을 선택해 주세요.",
     )?;
-    command(path, &options.arguments).map(|_| ())
+    let arguments = options
+        .arguments
+        .iter()
+        .map(|argument| match argument.as_str() {
+            integrations::mcp::CUSTOM_PLACEHOLDER => "mcp-config.json".to_owned(),
+            _ => argument.clone(),
+        })
+        .collect::<Vec<_>>();
+    command(path, &arguments).map(|_| ())
 }
 
 // CLI · 사용자 설정 우선 탐지
@@ -497,21 +507,30 @@ fn directory_argument(path: &str) -> String {
     path.into()
 }
 
-pub(crate) fn launch_command(target: &CliTarget, mode: LaunchMode) -> Result<Command> {
-    let plan = plan(target, mode);
-    let mut command = match target.agent.cli {
-        AgentId::BuiltIn(_) => command_with_directories(
-            &plan.executable,
-            &plan.arguments,
-            &target.additional_directories,
-        ),
-        AgentId::Custom(_) => command(&plan.executable, &plan.arguments),
-    }?;
+pub(crate) fn launch_command(
+    target: &CliTarget,
+    mode: LaunchMode,
+    scratch: &Path,
+) -> Result<(Command, Option<integrations::mcp::McpConfig>)> {
+    let mut plan = plan(target, mode);
+    let mut path_arguments = match target.agent.cli {
+        AgentId::BuiltIn(_) => target.additional_directories.clone(),
+        AgentId::Custom(_) => Vec::new(),
+    };
+    let mcp = integrations::mcp::prepare(target, mode, scratch)?;
+    if let Some(config) = &mcp {
+        config.configure_arguments(&mut plan.arguments, &mut path_arguments)?;
+    }
+    let mut command =
+        command_with_path_arguments(&plan.executable, &plan.arguments, &path_arguments)?;
     command.current_dir(plan.working_directory);
+    if let Some(config) = &mcp {
+        config.configure_environment(&mut command);
+    }
     if target.agent.cli == CliKind::Gemini.into() && target.trust_gemini_workspace {
         command.env("GEMINI_CLI_TRUST_WORKSPACE", "true");
     }
-    Ok(command)
+    Ok((command, mcp))
 }
 
 #[cfg(test)]

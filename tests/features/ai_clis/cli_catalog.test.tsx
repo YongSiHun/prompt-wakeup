@@ -7,6 +7,7 @@ import {
 } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
+import { open } from "@tauri-apps/plugin-dialog";
 import { CliCatalog } from "../../../src/features/ai_clis/cli_catalog";
 import { useAppStore } from "../../../src/stores/app_store";
 import { makeCli, makeSnapshot } from "../../support/fixtures";
@@ -18,6 +19,7 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 beforeEach(() => {
   resetAppStore();
   vi.mocked(invoke).mockReset();
+  vi.mocked(open).mockReset();
 });
 
 it("설치가 감지되지 않아도 선택한 종류에 경로를 등록한다", async () => {
@@ -48,6 +50,49 @@ it("설치가 감지되지 않아도 선택한 종류에 경로를 등록한다"
   });
   expect(screen.getByText(cli.executable_path)).toBeTruthy();
   expect(await screen.findByText("로그인을 확인했습니다.")).toBeTruthy();
+});
+
+it("선택한 에이전트에 여러 스킬과 MCP 파일을 추가하고 제거한다", async () => {
+  const oldSkill = "C:/skills/old.md";
+  const reviewSkill = "C:/skills/review/SKILL.md";
+  const styleSkill = "C:/skills/style/SKILL.md";
+  const mcpFiles = ["C:/mcp/one.toml", "C:/mcp/two.json"];
+  const stored = { skill_files: [oldSkill], mcp_files: [] };
+  vi.mocked(invoke).mockResolvedValue(stored);
+  vi.mocked(open)
+    .mockResolvedValueOnce([reviewSkill, styleSkill, oldSkill])
+    .mockResolvedValueOnce(mcpFiles);
+  render(<CliCatalog />);
+  fireEvent.click(screen.getByRole("button", { name: "Codex CLI 스킬·MCP" }));
+  fireEvent.click(
+    await screen.findByRole("button", { name: "스킬 파일 추가" }),
+  );
+  const dialog = screen.getByRole("dialog", { name: "Codex CLI 스킬·MCP" });
+  await screen.findByText(styleSkill);
+  expect(within(dialog).getAllByText(oldSkill)).toHaveLength(1);
+  fireEvent.click(
+    within(dialog).getByRole("button", { name: oldSkill + " 제거" }),
+  );
+  fireEvent.click(
+    within(dialog).getByRole("button", { name: "MCP 설정 파일 추가" }),
+  );
+  await screen.findByText(mcpFiles[1]!);
+  expect(open).toHaveBeenLastCalledWith({
+    multiple: true,
+    title: "MCP 설정 파일 선택",
+    filters: [{ name: "MCP 설정 파일 선택", extensions: ["toml", "json"] }],
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "저장" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+  expect(invoke).toHaveBeenCalledWith("agent_integrations", { kind: "codex" });
+  expect(invoke).toHaveBeenCalledWith("save_agent_integrations", {
+    kind: "codex",
+    integrations: {
+      skill_files: [reviewSkill, styleSkill],
+      mcp_files: mcpFiles,
+    },
+  });
 });
 
 it("새로고침 버튼이 설치 탐지를 요청한다", () => {

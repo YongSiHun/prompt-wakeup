@@ -19,8 +19,13 @@ use std::{
 pub struct ExecutionService;
 impl ExecutionService {
     // 실행 · 서명된 요청 준비
-    pub fn prepare(repository: &StorageRepository, schedule: &Schedule, id: &str) -> Result<()> {
-        ticket::prepare(repository, schedule, id)
+    pub fn prepare(
+        repository: &StorageRepository,
+        schedule: &Schedule,
+        id: &str,
+        settings: &Settings,
+    ) -> Result<()> {
+        ticket::prepare(repository, schedule, id, settings)
     }
     // I/O · 실행 결과·ID 확인
     pub fn result(repository: &StorageRepository, id: &str) -> Result<Option<RunResult>> {
@@ -88,6 +93,7 @@ fn execute(input: &ScheduleInput, output: &File, scratch: &Path) -> Result<Optio
         workspace.as_bytes().chain(input.prompt.as_bytes()),
         output,
         None,
+        scratch,
     )
 }
 

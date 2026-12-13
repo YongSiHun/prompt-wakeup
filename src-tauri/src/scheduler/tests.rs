@@ -9,6 +9,69 @@ fn setup() -> (tempfile::TempDir, Arc<SchedulerManager>) {
 }
 
 #[test]
+fn agent_integrations_are_persisted_and_edited_independently() {
+    let (directory, manager) = setup();
+    let job = input(directory.path());
+    let custom = manager
+        .register_custom_cli(
+            None,
+            CustomCli {
+                executable_path: job.target.cli().unwrap().agent.cli_path.clone(),
+                options: CustomCliOptions {
+                    name: "Custom".into(),
+                    arguments: vec!["{mcp_config}".into()],
+                },
+            },
+        )
+        .unwrap();
+    let file = directory.path().join("SKILL.md");
+    std::fs::write(&file, "# Skills").unwrap();
+    let files = AgentIntegrations {
+        skill_files: vec![file.to_str().unwrap().into()],
+        mcp_files: Vec::new(),
+    };
+    let kind = CliKind::Codex.into();
+    manager
+        .save_agent_integrations(kind, files.clone())
+        .unwrap();
+    manager
+        .save_agent_integrations(custom.kind, files.clone())
+        .unwrap();
+
+    let mut settings = manager.current_settings().unwrap();
+    settings.theme = "dark".into();
+    manager.settings((&settings).into()).unwrap();
+    let reopened = SchedulerManager::open(manager.repository.clone()).unwrap();
+    assert_eq!(
+        (
+            reopened.agent_integrations(kind).unwrap(),
+            reopened.agent_integrations(custom.kind).unwrap()
+        ),
+        (files.clone(), files.clone())
+    );
+    let invalid = AgentIntegrations {
+        mcp_files: vec![directory
+            .path()
+            .join("missing.json")
+            .to_string_lossy()
+            .into_owned()],
+        ..files.clone()
+    };
+    assert!(reopened.save_agent_integrations(kind, invalid).is_err());
+    assert_eq!(reopened.agent_integrations(kind).unwrap(), files);
+    reopened
+        .save_agent_integrations(kind, AgentIntegrations::default())
+        .unwrap();
+    assert_eq!(
+        (
+            reopened.agent_integrations(kind).unwrap(),
+            reopened.agent_integrations(custom.kind).unwrap()
+        ),
+        (AgentIntegrations::default(), files)
+    );
+}
+
+#[test]
 fn quick_setup_reuses_an_installed_cli_and_saves_the_new_default() {
     let (directory, manager) = setup();
     let _ = input(directory.path());

@@ -681,7 +681,8 @@ html:has(dialog[open]) {
 
 .schedule-agents,
 .schedule-directories,
-.schedule-permissions {
+.schedule-permissions,
+.integration-files {
   display: grid;
   gap: 8px;
   min-width: 0;
@@ -698,14 +699,14 @@ html:has(dialog[open]) {
 
 .schedule-agent-heading,
 .schedule-checkbox,
-.schedule-directories li {
+.path-list li {
   display: flex;
   align-items: center;
   gap: 8px;
 }
 
 .schedule-agent-heading,
-.schedule-directories li {
+.path-list li {
   justify-content: space-between;
 }
 
@@ -738,22 +739,30 @@ html:has(dialog[open]) {
   text-overflow: ellipsis;
 }
 
-.schedule-directories ul {
+.path-list {
   display: grid;
   gap: 5px;
   padding: 0;
   list-style: none;
 }
 
-.schedule-directories li {
+.path-list li {
   padding: 5px 8px;
   border: 1px solid var(--border);
   border-radius: 8px;
 }
 
-.schedule-directories code {
+.path-list code {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.integration-file-heading {
+  justify-content: space-between;
+}
+
+.path-list button {
+  flex: none;
 }
 
 .schedule-directories button {

@@ -20,6 +20,14 @@ fn cli_shim() -> &'static str {
 }
 // 테스트 · prepare
 fn prepare(repository: &StorageRepository, input: ScheduleInput) -> String {
+    prepare_with_settings(repository, input, &Settings::default())
+}
+
+fn prepare_with_settings(
+    repository: &StorageRepository,
+    input: ScheduleInput,
+    settings: &Settings,
+) -> String {
     let schedule = Schedule {
         id: uuid::Uuid::new_v4().to_string(),
         input,
@@ -27,7 +35,7 @@ fn prepare(repository: &StorageRepository, input: ScheduleInput) -> String {
         cancellation_recorded: false,
     };
     let id = uuid::Uuid::new_v4().to_string();
-    ExecutionService::prepare(repository, &schedule, &id).unwrap();
+    ExecutionService::prepare(repository, &schedule, &id, settings).unwrap();
     id
 }
 #[test]
@@ -78,6 +86,93 @@ fn custom_cli_receives_its_arguments_and_prompt() {
         std::fs::read_to_string(directory.path().join("received.txt")).unwrap(),
         input.prompt.as_ref()
     );
+}
+
+#[test]
+fn registered_files_reach_custom_cli_through_the_signed_job() {
+    let (directory, repository, mut input) = fixture(0);
+    let root = directory.path();
+    let ScheduleTarget::Cli(target) = &mut input.target else {
+        unreachable!()
+    };
+    let kind = AgentId::Custom(uuid::Uuid::new_v4());
+    target.agent.cli = kind;
+    target.agent.cli_options = Some(CustomCliOptions {
+        name: "팀 CLI".into(),
+        arguments: vec!["--mcp-config".into(), "{mcp_config}".into()],
+    });
+    let mut settings = Settings::default();
+    settings.agent_integrations.insert(
+        kind,
+        AgentIntegrations {
+            skill_files: vec![
+                integration_file(root, "review.md", "# Review skill"),
+                integration_file(root, "style.md", "# Style skill"),
+            ],
+            mcp_files: vec![
+                integration_file(
+                    root,
+                    "one.json",
+                    r#"{"mcpServers":{"one":{"command":"example"}}}"#,
+                ),
+                integration_file(
+                    root,
+                    "two.json",
+                    r#"{"mcpServers":{"two":{"url":"https://example.com/mcp"}}}"#,
+                ),
+            ],
+        },
+    );
+    settings.agent_integrations.insert(
+        CliKind::Codex.into(),
+        AgentIntegrations {
+            skill_files: vec![root.join("absent.md").to_string_lossy().into_owned()],
+            mcp_files: Vec::new(),
+        },
+    );
+    std::fs::write(
+        root.join("fixture.cjs"),
+        r#"
+const fs = require('node:fs');
+const path = process.argv[3];
+if (process.argv[2] !== '--mcp-config' || path !== process.env.PROMPT_WAKEUP_MCP_CONFIG) {
+  process.exit(8);
+}
+fs.writeFileSync('mcp-read.json', fs.readFileSync(path));
+fs.writeFileSync('mcp-path.txt', path);
+process.stdin.pipe(fs.createWriteStream('received.txt'));
+"#,
+    )
+    .unwrap();
+
+    let original_prompt = input.prompt.clone();
+    let id = prepare_with_settings(&repository, input, &settings);
+    std::fs::write(root.join("style.md"), "# Updated style skill").unwrap();
+    run_job_at(&repository, &id).unwrap();
+    let result = ExecutionService::result(&repository, &id).unwrap().unwrap();
+    assert_eq!(result.exit_code, Some(0), "{:?}", result.error);
+    assert_custom_cli_integrations(root, &original_prompt);
+}
+
+fn assert_custom_cli_integrations(root: &Path, prompt: &str) {
+    let request = std::fs::read_to_string(root.join("received.txt")).unwrap();
+    assert!(
+        ["# Review skill", "# Updated style skill"]
+            .into_iter()
+            .all(|skill| request.contains(skill)),
+        "{request}"
+    );
+    assert!(request.ends_with(prompt));
+    let config = read_request(root, "mcp-read");
+    assert_eq!(config["mcpServers"].as_object().unwrap().len(), 2);
+    let path = std::fs::read_to_string(root.join("mcp-path.txt")).unwrap();
+    assert!(!Path::new(&path).exists());
+}
+
+fn integration_file(root: &Path, name: &str, content: &str) -> String {
+    let path = root.join(name);
+    std::fs::write(&path, content).unwrap();
+    path.to_str().unwrap().to_owned()
 }
 
 #[test]
@@ -191,6 +286,7 @@ fn orchestration_cli(directory: &Path, stem: &str, cli: AgentId, role: AgentRole
         role: Some(role),
         nickname: format!("{stem}-role"),
         cli_options,
+        integrations: AgentIntegrations::default(),
     }
 }
 
@@ -206,7 +302,9 @@ const chunks = [];
 process.stdin.on('data', chunk => chunks.push(chunk));
 process.stdin.on('end', () => {
   const request = Buffer.concat(chunks).toString();
-  fs.writeFileSync(name + (planning ? '-planner' : '-worker') + '.json', JSON.stringify({ args, request }));
+  const configIndex = args.indexOf('--mcp-config');
+  const mcp = configIndex === -1 ? null : JSON.parse(fs.readFileSync(args[configIndex + 1], 'utf8'));
+  fs.writeFileSync(name + (planning ? '-planner' : '-worker') + '.json', JSON.stringify({ args, request, mcp }));
   if (planning) {
     console.log(fs.readFileSync('plan.json', 'utf8'));
   } else if (request.includes('FAIL THIS ASSIGNMENT')) {
@@ -284,6 +382,57 @@ fn chosen_orchestrator_assigns_workers_and_routes_only_declared_dependencies() {
     let output = std::fs::read_to_string(repository.run_path(&id, "output").unwrap()).unwrap();
     assert!(output.contains("claude diagnostic"));
     assert!(output.contains("custom-role · combine"));
+}
+
+#[test]
+fn orchestration_routes_integrations_to_the_configured_agent() {
+    let plan = r#"{"tasks":[{"id":"write","agent":1,"prompt":"Write"},{"id":"review","agent":3,"prompt":"Review"}]}"#;
+    let (directory, repository, input) = orchestration_fixture(plan);
+    let root = directory.path();
+    let mut settings = Settings::default();
+    settings.agent_integrations.insert(
+        CliKind::Claude.into(),
+        AgentIntegrations {
+            skill_files: vec![integration_file(root, "claude.md", "# Claude skill")],
+            mcp_files: vec![integration_file(
+                root,
+                "claude.json",
+                r#"{"mcpServers":{"review":{"command":"example"}}}"#,
+            )],
+        },
+    );
+    settings.agent_integrations.insert(
+        CliKind::Gemini.into(),
+        AgentIntegrations {
+            skill_files: vec![integration_file(root, "planner.md", "# Planner skill")],
+            mcp_files: vec![root.join("unused.json").to_string_lossy().into_owned()],
+        },
+    );
+
+    let id = prepare_with_settings(&repository, input, &settings);
+    run_job_at(&repository, &id).unwrap();
+    let result = ExecutionService::result(&repository, &id).unwrap().unwrap();
+    assert_eq!(result.exit_code, Some(0), "{:?}", result.error);
+    assert_agent_integrations(root);
+}
+
+fn assert_agent_integrations(root: &Path) {
+    let claude = read_request(root, "claude-worker");
+    let codex = read_request(root, "codex-worker");
+    let planner = read_request(root, "gemini-planner");
+    assert!(claude["request"]
+        .as_str()
+        .unwrap()
+        .contains("# Claude skill"));
+    assert_eq!(claude["mcp"]["mcpServers"]["review"]["command"], "example");
+    assert!(!codex["request"]
+        .as_str()
+        .unwrap()
+        .contains("# Claude skill"));
+    assert!(planner["request"]
+        .as_str()
+        .unwrap()
+        .contains("# Planner skill"));
 }
 
 fn assert_planner_request(root: &Path, original: &str) {

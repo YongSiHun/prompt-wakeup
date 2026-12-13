@@ -1,4 +1,4 @@
-mod files;
+pub(crate) mod files;
 pub mod output_files;
 use crate::models::Snapshot;
 use files::{open_optional, plain_metadata};

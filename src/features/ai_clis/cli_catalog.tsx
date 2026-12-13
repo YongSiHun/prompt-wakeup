@@ -9,9 +9,12 @@ import {
   type AgentId,
   type CliInfo,
 } from "../../types";
+import { AgentIntegrationsEditor } from "./agent_integrations_editor";
 import { CliEditor } from "./cli_editor";
 import { CliReadiness } from "./cli_readiness";
 import { cliName } from "./cli_service";
+
+type IntegrationTarget = { kind: AgentId; name: string };
 
 export function CliCatalog() {
   const clis = useAppStore((state) => state.clis);
@@ -20,6 +23,9 @@ export function CliCatalog() {
   const detectionError = useAppStore((state) => state.detectionError);
   const detect = useAppStore((state) => state.detect);
   const [editing, setEditing] = useState<AgentValue | null>(null);
+  const [integrating, setIntegrating] = useState<IntegrationTarget | null>(
+    null,
+  );
   const editedCli = clis.find((cli) => cli.kind === editing);
   const kinds = [
     ...cliKinds,
@@ -41,6 +47,7 @@ export function CliCatalog() {
             scanRevision={scanRevision}
             cli={clis.find((cli) => cli.kind === kind)}
             onEdit={() => setEditing(kind)}
+            onIntegrations={setIntegrating}
           />
         ))}
       </AgentCatalog>
@@ -52,6 +59,12 @@ export function CliCatalog() {
           onClose={() => setEditing(null)}
         />
       )}
+      {integrating && (
+        <AgentIntegrationsEditor
+          {...integrating}
+          onClose={() => setIntegrating(null)}
+        />
+      )}
     </>
   );
 }
@@ -60,12 +73,14 @@ function CliRow({
   kind,
   cli,
   onEdit,
+  onIntegrations,
   scanRevision,
 }: {
   kind: AgentId;
   scanRevision: number;
   cli?: CliInfo;
   onEdit: () => void;
+  onIntegrations: (target: IntegrationTarget) => void;
 }) {
   const name = cliName(kind, cli?.custom?.name);
   return (
@@ -76,9 +91,18 @@ function CliRow({
       detail={cli?.available ? cli.version : cli?.validation_error}
       onConfigure={onEdit}
       secondaryAction={
-        (cli?.managed_install || cli?.executable_path) && (
-          <CliRemoval cli={cli} name={name} />
-        )
+        <>
+          <button
+            type="button"
+            aria-label={name + " 스킬·MCP"}
+            onClick={() => onIntegrations({ kind, name })}
+          >
+            스킬·MCP
+          </button>
+          {(cli?.managed_install || cli?.executable_path) && (
+            <CliRemoval cli={cli} name={name} />
+          )}
+        </>
       }
     >
       {cli?.available && isCliKind(kind) && (

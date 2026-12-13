@@ -58,7 +58,7 @@ impl CliKind {
     }
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
 #[serde(untagged)]
 pub enum AgentId {
     BuiltIn(CliKind),
@@ -104,6 +104,19 @@ pub enum AgentRole {
     Worker,
 }
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct AgentIntegrations {
+    pub skill_files: Vec<String>,
+    pub mcp_files: Vec<String>,
+}
+
+impl AgentIntegrations {
+    pub fn is_empty(&self) -> bool {
+        self.skill_files.is_empty() && self.mcp_files.is_empty()
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ScheduleAgent {
     pub cli: AgentId,
@@ -114,6 +127,8 @@ pub struct ScheduleAgent {
     pub nickname: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cli_options: Option<CustomCliOptions>,
+    #[serde(default, skip_serializing_if = "AgentIntegrations::is_empty")]
+    pub integrations: AgentIntegrations,
 }
 
 impl ScheduleAgent {
@@ -370,6 +385,8 @@ pub struct Settings {
     pub disconnected_clis: BTreeSet<CliKind>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub custom_clis: BTreeMap<Uuid, CustomCli>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub agent_integrations: BTreeMap<AgentId, AgentIntegrations>,
     pub default_cli: Option<AgentId>,
     pub default_directory: String,
     pub theme: String,
@@ -391,6 +408,7 @@ impl Default for Settings {
             custom_cli_paths: BTreeMap::new(),
             disconnected_clis: BTreeSet::new(),
             custom_clis: BTreeMap::new(),
+            agent_integrations: BTreeMap::new(),
             default_cli: None,
             default_directory: dirs::home_dir()
                 .unwrap_or_default()

@@ -91,6 +91,7 @@ impl Orchestration<'_> {
             prompt.as_bytes(),
             self.log,
             Some(&mut plan_output),
+            self.scratch,
         )?;
         if code != Some(0) {
             return Ok(code);
@@ -177,8 +178,14 @@ impl Orchestration<'_> {
         let target = self.workspace.for_agent(self.agents[task.agent - 1]);
         let log = tempfile::tempfile_in(self.scratch).map_err(err)?;
         let mut response = tempfile::tempfile_in(self.scratch).map_err(err)?;
-        let outcome =
-            process::execute(&target, LaunchMode::Task, prompt, &log, Some(&mut response));
+        let outcome = process::execute(
+            &target,
+            LaunchMode::Task,
+            prompt,
+            &log,
+            Some(&mut response),
+            self.scratch,
+        );
         Ok(TaskRun {
             log,
             response,

@@ -26,6 +26,8 @@ pub fn run() {
             commands::schedules::save_schedule,
             commands::schedules::schedule_action,
             commands::settings::save_settings,
+            commands::settings::agent_integrations,
+            commands::settings::save_agent_integrations,
             commands::clis::detect_clis,
             commands::clis::manual_cli,
             commands::clis::register_custom_cli,

@@ -13,6 +13,21 @@ AI에게 맡길 일을 원하는 시간에 실행하는 Windows와 macOS용 앱�
 ![PromptWakeup 작업 효율](docs/captures/03-efficiency.png)
 ![Windows 및 macOS 지원](docs/captures/04-windows-macos.png)
 
+## 에이전트 스킬과 MCP
+
+**설정 → CLI 에이전트 → 스킬·MCP**에서 에이전트별로 파일을 여러 개 선택하고 저장할 수 있습니다. 기존 예약도 다음 실행부터 저장된 목록을 사용합니다. 스킬은 실행할 때 원본 Markdown 파일을 읽어 해당 에이전트의 요청에 첨부합니다. MCP는 작업을 실행하는 단계에 적용합니다.
+
+| 에이전트               | MCP 설정 파일                                                                                                                                                                                |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Codex CLI 0.134.0 이상 | `[mcp_servers]`가 포함된 TOML 또는 `mcpServers`가 포함된 JSON. 실행 시 임시 프로필을 사용합니다. [Codex 프로필 문서](https://learn.chatgpt.com/docs/config-file/config-advanced#profiles)    |
+| Claude Code            | `mcpServers`가 포함된 JSON. [Claude CLI 옵션](https://code.claude.com/docs/en/cli-reference)                                                                                                 |
+| Gemini CLI             | `mcpServers`가 포함된 JSON. 기존 사용자 설정을 바탕으로 실행용 설정을 만듭니다. [Gemini CLI 설정 문서](https://geminicli.com/docs/reference/configuration/#environment-variables)            |
+| 직접 연결한 CLI        | `mcpServers`가 포함된 JSON. 해당 CLI의 설정 파일 옵션과 `{mcp_config}`를 실행 인수에 각각 한 줄로 입력하세요. 스크립트에서는 `PROMPT_WAKEUP_MCP_CONFIG` 환경 변수로 경로를 읽을 수 있습니다. |
+
+스킬과 MCP 설정 파일은 UTF-8로 저장하세요. 스킬 파일과 MCP 설정 파일은 에이전트당 각각 합계 1 MB까지 등록할 수 있으며, 두 목록의 파일 경로 합계는 32 KiB까지 저장할 수 있습니다.
+
+여러 MCP 파일에 같은 서버 이름이 있으면 저장할 때 해당 이름과 파일을 표시합니다. 파일을 수정하면 다음 실행에 반영됩니다. 직접 연결한 CLI의 실행 인수를 변경한 경우 대기 중인 예약도 다시 저장해야 새 인수가 적용됩니다.
+
 ## Stack
 
 - UI: React 19 · TS · Vite 6 · CSS · Zustand 5

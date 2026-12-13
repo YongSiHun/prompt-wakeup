@@ -1,6 +1,7 @@
 import { desktop } from "../data/desktop";
 import type {
   AgentId,
+  AgentIntegrations,
   CliInfo,
   CliKind,
   CustomCli,
@@ -64,6 +65,10 @@ export const tasks = {
   // IPC · 사용자 환경 설정 저장
   saveSettings: (settings: Settings) =>
     desktop.request<void>("save_settings", { settings }),
+  agentIntegrations: (kind: AgentId) =>
+    desktop.request<AgentIntegrations>("agent_integrations", { kind }),
+  saveAgentIntegrations: (kind: AgentId, integrations: AgentIntegrations) =>
+    desktop.request<void>("save_agent_integrations", { kind, integrations }),
   // CLI · 설치된 실행 파일 찾기
   detectClis: () => desktop.request<CliInfo[]>("detect_clis"),
   // CLI · 직접 지정한 실행 파일 연결
@@ -91,4 +96,5 @@ export const tasks = {
   chooseDirectory: desktop.chooseDirectory,
   chooseDirectories: desktop.chooseDirectories,
   chooseExecutable: desktop.chooseExecutable,
+  chooseIntegrationFiles: desktop.chooseIntegrationFiles,
 };

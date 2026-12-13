@@ -33,6 +33,11 @@ export interface CustomCli {
   arguments: string[];
 }
 
+export interface AgentIntegrations {
+  skill_files: string[];
+  mcp_files: string[];
+}
+
 export interface CliInfo {
   kind: AgentId;
   custom?: Pick<CustomCli, "name" | "arguments">;

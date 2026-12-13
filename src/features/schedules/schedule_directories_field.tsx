@@ -1,4 +1,5 @@
 import { DirectoryField } from "../../components/directory_field";
+import { PathList } from "../../components/path_list";
 import { useOperation } from "../../hooks/use_operation";
 import { tasks } from "../../services/tasks";
 
@@ -42,24 +43,13 @@ export function ScheduleDirectoriesField({
         value={directory}
         onChange={onDirectory}
       />
-      {folders.length > 0 && (
-        <ul aria-label="추가 작업 폴더">
-          {folders.map((folder) => (
-            <li key={folder}>
-              <code>{folder}</code>
-              <button
-                type="button"
-                aria-label={folder + " 제거"}
-                onClick={() =>
-                  onAdditional(folders.filter((path) => path !== folder))
-                }
-              >
-                제거
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      <PathList
+        label="추가 작업 폴더"
+        paths={folders}
+        onRemove={(folder) =>
+          onAdditional(folders.filter((path) => path !== folder))
+        }
+      />
       <button type="button" onClick={choose} disabled={busy}>
         + 추가 작업 폴더
       </button>

@@ -12,10 +12,18 @@ it("CLI 연결, 작업 예약, 결과 확인 방법을 예시 화면과 함께 �
   expect(screen.getByText(/빈 폴더를 선택해도 됩니다/)).toBeTruthy();
   expect(screen.getByText(/별명과 역할을 부여하여/)).toBeTruthy();
   expect(screen.getAllByRole("figure")).toHaveLength(3);
+  expect(
+    screen.getByRole("heading", { name: "스킬·MCP 사용 조건" }),
+  ).toBeTruthy();
+  expect(
+    screen.getByText(/스킬 파일 합계 1 MB, MCP 설정 파일 합계 1 MB/),
+  ).toBeTruthy();
   expect(screen.queryByRole("button", { name: "원터치 설정" })).toBeNull();
 
   fireEvent.click(screen.getByRole("button", { name: "설정 열기" }));
   expect(navigate).toHaveBeenCalledWith("settings");
+  fireEvent.click(screen.getByRole("button", { name: "설정으로 이동" }));
+  expect(navigate).toHaveBeenNthCalledWith(2, "settings");
   fireEvent.click(screen.getByRole("button", { name: "예약 작업 열기" }));
   expect(navigate).toHaveBeenCalledWith("schedules");
   fireEvent.click(screen.getByRole("button", { name: "실행 기록 열기" }));

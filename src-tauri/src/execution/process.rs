@@ -1,11 +1,12 @@
 use crate::{
-    ai_cli::LaunchMode,
+    ai_cli::{self, LaunchMode},
     models::CliTarget,
     storage::{err, Result},
 };
 use std::{
     fs,
     io::{self, Read, Write},
+    path::Path,
     process::{Child, ExitStatus, Stdio},
 };
 
@@ -13,11 +14,14 @@ use std::{
 pub(super) fn execute(
     target: &CliTarget,
     mode: LaunchMode,
-    mut prompt: impl Read + Send,
+    prompt: impl Read + Send,
     output: &fs::File,
     response: Option<&mut fs::File>,
+    scratch: &Path,
 ) -> Result<Option<i32>> {
-    let mut command = crate::ai_cli::launch_command(target, mode)?;
+    let skills = ai_cli::skill_context(&target.agent.integrations.skill_files)?;
+    let mut prompt = skills.as_bytes().chain(prompt);
+    let (mut command, _mcp_config) = ai_cli::launch_command(target, mode, scratch)?;
     let stdout = if response.is_some() {
         Stdio::piped()
     } else {

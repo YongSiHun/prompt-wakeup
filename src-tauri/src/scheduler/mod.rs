@@ -125,6 +125,37 @@ impl SchedulerManager {
         self.update_settings(|previous| SettingsService::update(previous, settings))
     }
 
+    pub fn agent_integrations(&self, kind: AgentId) -> Result<AgentIntegrations> {
+        Ok(self
+            .lock()?
+            .settings
+            .agent_integrations
+            .get(&kind)
+            .cloned()
+            .unwrap_or_default())
+    }
+
+    pub fn save_agent_integrations(
+        &self,
+        kind: AgentId,
+        mut integrations: AgentIntegrations,
+    ) -> Result<()> {
+        ai_cli::validate_integrations(kind, &mut integrations)?;
+        self.update_settings(|previous| {
+            require(
+                matches!(kind, AgentId::BuiltIn(_)) || previous.cli_enabled(kind),
+                "설정할 에이전트를 찾을 수 없습니다.",
+            )?;
+            let mut settings = previous.clone();
+            if integrations.is_empty() {
+                settings.agent_integrations.remove(&kind);
+            } else {
+                settings.agent_integrations.insert(kind, integrations);
+            }
+            Ok(settings)
+        })
+    }
+
     // CLI · 현재 설정 기준 실행 파일 검색
     pub fn detect_clis(&self) -> Result<Vec<CliInfo>> {
         Ok(ai_cli::detect(
@@ -209,6 +240,7 @@ impl SchedulerManager {
         self.edit_state(|state| {
             require_unused_cli(&state.schedules, agent, None)?;
             state.settings.custom_clis.remove(&id);
+            state.settings.agent_integrations.remove(&agent);
             if state.settings.default_cli == Some(agent) {
                 state.settings.default_cli = None;
             }
@@ -319,7 +351,11 @@ impl SchedulerManager {
 
     fn start_claimed(&self, schedule: &Schedule, execution_id: &str) -> Result<()> {
         // The scheduler can observe quick completions while the worker starts.
-        let result = ExecutionService::prepare(&self.repository, schedule, execution_id)
+        let result = self
+            .current_settings()
+            .and_then(|settings| {
+                ExecutionService::prepare(&self.repository, schedule, execution_id, &settings)
+            })
             .and_then(|_| (self.job_launcher)(execution_id));
         self.finish_launch(&schedule.id, execution_id, &result)?;
         result
@@ -483,6 +519,7 @@ fn prepare_agent(
 ) -> Result<()> {
     target.nickname = target.nickname.trim().into();
     target.cli_options = None;
+    target.integrations = AgentIntegrations::default();
     if single_agent && target.role.is_some() {
         target.role = Some(AgentRole::Worker);
     }

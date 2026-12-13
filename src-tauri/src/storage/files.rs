@@ -14,7 +14,7 @@ pub(super) fn open_optional(path: &Path) -> io::Result<Option<(File, Metadata)>>
 }
 
 // 보안 · 검증된 일반 파일 핸들 열기
-fn open_regular(path: &Path) -> io::Result<(File, Metadata)> {
+pub(crate) fn open_regular(path: &Path) -> io::Result<(File, Metadata)> {
     regular_metadata(path)?;
     let mut options = OpenOptions::new();
     options.read(true);

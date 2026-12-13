@@ -1,5 +1,5 @@
 use crate::{
-    models::{Schedule, Ticket},
+    models::{Schedule, Settings, Ticket},
     security::{require, SecurityValidator},
     storage::{atomic, err, Result, StorageRepository},
 };
@@ -14,11 +14,24 @@ struct SignedTicket {
     signature: String,
 }
 // 실행 · 서명된 요청 준비
-pub(super) fn prepare(repository: &StorageRepository, schedule: &Schedule, id: &str) -> Result<()> {
+pub(super) fn prepare(
+    repository: &StorageRepository,
+    schedule: &Schedule,
+    id: &str,
+    settings: &Settings,
+) -> Result<()> {
     SecurityValidator::input(&schedule.input, false)?;
+    let mut input = schedule.input.clone();
+    for agent in input.agents_mut()? {
+        agent.integrations = settings
+            .agent_integrations
+            .get(&agent.cli)
+            .cloned()
+            .unwrap_or_default();
+    }
     let ticket = Ticket {
         execution_id: id.into(),
-        schedule: schedule.input.clone(),
+        schedule: input,
         expires_at: Utc::now() + Duration::minutes(10),
     };
     let payload = serde_json::to_string(&ticket).map_err(err)?;
@@ -40,7 +53,7 @@ fn new_mac(repository: &StorageRepository, create: bool) -> Result<Hmac<Sha256>>
 pub(super) fn read(repository: &StorageRepository, id: &str) -> Result<Ticket> {
     // JSON 이중 인코딩을 고려해 프롬프트 제한보다 큰 상한을 적용한다.
     let bytes = repository
-        .read_run_file(id, "ticket", 8 * 1024 * 1024)?
+        .read_run_file(id, "ticket", 16 * 1024 * 1024)?
         .ok_or("실행 요청 파일을 찾을 수 없습니다.")?;
     let signed: SignedTicket = serde_json::from_slice(&bytes).map_err(err)?;
     let mut mac = new_mac(repository, false)?;
