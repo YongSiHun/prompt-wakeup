@@ -25,34 +25,34 @@ function needsLogin(auth: Auth | undefined) {
 export function CliReadiness({
   kind,
   path,
-  directory,
+  compact = false,
   setup = false,
 }: {
   kind: CliKind;
   path: string;
-  directory?: string;
+  compact?: boolean;
   setup?: boolean;
 }) {
-  const settledDirectory = useSettledDirectory(directory);
-  const load = useCallback(
-    () => tasks.checkCliSetup(kind, path, settledDirectory),
-    [kind, path, settledDirectory],
-  );
+  const load = useCallback(() => tasks.checkCliSetup(kind, path), [kind, path]);
   const { resource, retry } = useResource(load);
   const auth = resource.status === "ready" ? resource.value.auth : undefined;
   const login = useCliLogin(kind, path, setup && needsLogin(auth));
   const checking = resource.status === "loading";
-  const showLogin = needsLogin(auth) || auth === "unverified";
+  const showLogin = auth === "unverified" ? !compact : needsLogin(auth);
+  const showStatus =
+    !compact || showLogin || login.opened || resource.status === "error";
 
   useEffect(() => {
-    if (!login.opened || !showLogin) return;
-    const timer = window.setTimeout(retry, 4000);
+    if (!showLogin) return;
+    const timer = login.opened ? window.setTimeout(retry, 4000) : undefined;
     window.addEventListener("focus", retry);
     return () => {
       window.clearTimeout(timer);
       window.removeEventListener("focus", retry);
     };
   }, [login.opened, showLogin, retry]);
+
+  if (!showStatus) return null;
 
   return (
     <div className="setup-options">
@@ -79,7 +79,7 @@ export function CliReadiness({
             <button
               type="button"
               disabled={checking}
-              title="로그인 상태와 작업 폴더를 다시 확인합니다."
+              title="선택한 에이전트의 로그인 상태를 다시 확인합니다."
               onClick={retry}
             >
               준비 다시 확인
@@ -124,15 +124,6 @@ function useCliLogin(kind: CliKind, path: string, autoOpen: boolean) {
     open();
   }, [autoOpen, open]);
   return { open, opened, busy, error };
-}
-
-function useSettledDirectory(directory?: string) {
-  const [settled, setSettled] = useState(directory);
-  useEffect(() => {
-    const timer = window.setTimeout(() => setSettled(directory), 300);
-    return () => window.clearTimeout(timer);
-  }, [directory]);
-  return settled;
 }
 
 function CliCheckResult({

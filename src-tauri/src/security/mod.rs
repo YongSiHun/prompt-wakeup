@@ -48,7 +48,6 @@ pub fn require(valid: bool, message: &str) -> Result<()> {
 // 검증 · 이름·프롬프트 범위
 fn validate_content(input: &ScheduleInput) -> Result<()> {
     let name = input.name.trim();
-    require(!name.is_empty(), "작업 이름을 입력하세요.")?;
     require(name.len() <= 300, "작업 이름이 너무 깁니다.")?;
     require(
         !input.prompt.trim().is_empty(),
@@ -65,6 +64,7 @@ fn validate_content(input: &ScheduleInput) -> Result<()> {
 }
 // 검증 · 작업 폴더
 pub(crate) fn validate_directory(directory: &str, cli_path: &str) -> Result<()> {
+    require(!directory.trim().is_empty(), "작업 폴더를 선택해 주세요.")?;
     let path = Path::new(directory);
     require(
         path.is_absolute() && path.is_dir(),

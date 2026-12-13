@@ -55,7 +55,11 @@ it("예약 수정 시 기존 값과 CLI 경로를 유지한다", async () => {
   expect((screen.getByLabelText("작업 이름") as HTMLInputElement).value).toBe(
     "기존 작업",
   );
-  expect(screen.getByText(schedule.cli_path)).toBeTruthy();
+  const executable = screen.getByText(schedule.cli_path);
+  expect(screen.getByText("CLI 실행 파일").contains(executable)).toBe(true);
+  expect(
+    executable.compareDocumentPosition(screen.getByLabelText("작업 폴더")),
+  ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   fireEvent.click(screen.getByRole("button", { name: "예약 저장" }));
   await waitFor(() =>
     expect(invoke).toHaveBeenCalledWith("save_schedule", {
@@ -180,6 +184,63 @@ it("공백만 입력한 프롬프트는 저장하지 않고 폼 안에 오류를
   );
   expect(invoke).not.toHaveBeenCalledWith("save_schedule", expect.anything());
 });
+it("필수 시각을 비웠을 때 해당 입력으로 안내한다", () => {
+  render(<ScheduleForm schedule={makeSchedule()} onClose={() => {}} />);
+  const minute = screen.getByLabelText("분");
+  fireEvent.change(minute, { target: { value: "" } });
+  fireEvent.click(screen.getByRole("button", { name: "예약 저장" }));
+
+  expect(screen.getByRole("alert").textContent).toBe(
+    "날짜와 시·분을 입력하세요.",
+  );
+  expect(document.activeElement).toBe(minute);
+  expect(invoke).not.toHaveBeenCalledWith("save_schedule", expect.anything());
+});
+
+it("작업 이름과 초를 비워도 예약을 저장한다", async () => {
+  render(<ScheduleForm schedule={makeSchedule()} onClose={() => {}} />);
+  const second = screen.getByLabelText("초");
+  fireEvent.change(screen.getByLabelText("작업 이름"), {
+    target: { value: "" },
+  });
+  fireEvent.change(second, { target: { value: "5" } });
+  fireEvent.change(second, { target: { value: "" } });
+  fireEvent.click(screen.getByRole("button", { name: "예약 저장" }));
+
+  await waitFor(() =>
+    expect(invoke).toHaveBeenCalledWith(
+      "save_schedule",
+      expect.objectContaining({
+        input: expect.objectContaining({
+          name: "",
+          local_time: expect.stringMatching(/:00$/),
+        }),
+      }),
+    ),
+  );
+});
+
+it("작업 폴더를 바꿔도 로그인 확인을 다시 시작하지 않는다", async () => {
+  vi.useFakeTimers();
+  try {
+    render(<ScheduleForm onClose={() => {}} />);
+    await act(async () => {});
+    expect(screen.queryByText("로그인을 확인했습니다.")).toBeNull();
+    fireEvent.change(screen.getByLabelText("작업 폴더"), {
+      target: { value: "C:/문서 폴더" },
+    });
+    await act(async () => vi.advanceTimersByTime(500));
+
+    expect(
+      vi
+        .mocked(invoke)
+        .mock.calls.filter(([command]) => command === "check_cli_setup"),
+    ).toHaveLength(1);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it("수정 취소 시 저장하지 않은 내용의 유실을 확인한다", () => {
   const close = vi.fn();
   render(<ScheduleForm schedule={makeSchedule()} onClose={close} />);

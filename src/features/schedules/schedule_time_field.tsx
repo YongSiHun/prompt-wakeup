@@ -1,3 +1,5 @@
+import type { ComponentProps } from "react";
+
 const clockFields = [
   { label: "시", pattern: "([01]?[0-9]|2[0-3])" },
   { label: "분", pattern: "[0-5]?[0-9]" },
@@ -8,10 +10,14 @@ const clockFields = [
 export function ScheduleTimeField({
   value,
   onChange,
+  ...attributes
 }: {
   value: string;
   onChange: (value: string) => void;
-}) {
+} & Pick<
+  ComponentProps<"fieldset">,
+  "name" | "aria-invalid" | "aria-describedby"
+>) {
   const [date, time = ""] = value.split("T");
   const parts = time.split(":");
 
@@ -24,7 +30,7 @@ export function ScheduleTimeField({
   }
 
   return (
-    <fieldset className="schedule-time">
+    <fieldset {...attributes} className="schedule-time">
       <legend>실행 날짜와 시간</legend>
       <div className="time-fields">
         <label>
@@ -43,7 +49,8 @@ export function ScheduleTimeField({
               <input
                 type="text"
                 inputMode="numeric"
-                required
+                required={index < 2}
+                placeholder={index === 2 ? "00" : undefined}
                 maxLength={2}
                 pattern={pattern}
                 value={parts[index] ?? ""}

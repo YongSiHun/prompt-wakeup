@@ -1,3 +1,4 @@
+import type { ComponentProps } from "react";
 import type { AgentValue, CliInfo } from "../../types";
 import { availableClis, cliName } from "./cli_service";
 
@@ -7,16 +8,21 @@ export function AgentSelect({
   onChange,
   required,
   emptyLabel = "AI 에이전트 선택",
+  ...attributes
 }: {
   clis: CliInfo[];
   value: AgentValue;
   onChange: (value: AgentValue) => void;
   required?: boolean;
   emptyLabel?: string;
-}) {
+} & Pick<
+  ComponentProps<"select">,
+  "name" | "aria-invalid" | "aria-describedby"
+>) {
   const options = availableClis(clis);
   return (
     <select
+      {...attributes}
       required={required}
       value={value}
       onChange={(event) => onChange(event.target.value as AgentValue)}

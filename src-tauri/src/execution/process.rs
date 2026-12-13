@@ -21,7 +21,9 @@ pub(super) fn execute(plan: LaunchPlan, prompt: &str, output: &fs::File) -> Resu
         use std::os::windows::process::CommandExt;
         command.creation_flags(0x08000000);
     }
-    let mut child = command.spawn().map_err(err)?;
+    let mut child = command
+        .spawn()
+        .map_err(|error| format!("AI 에이전트를 시작하지 못했습니다. {error}"))?;
     let mut stdin = child
         .stdin
         .take()

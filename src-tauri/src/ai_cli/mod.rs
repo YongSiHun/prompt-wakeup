@@ -296,7 +296,16 @@ fn detection_failure(kind: CliKind) -> CliInfo {
 // CLI · 종류별 실행 인자 구성
 pub fn plan(target: &CliTarget) -> LaunchPlan {
     let arguments = match target.cli {
-        AgentId::BuiltIn(CliKind::Codex) => vec!["exec".into(), "-".into()],
+        AgentId::BuiltIn(CliKind::Codex) => [
+            "exec",
+            "--skip-git-repo-check",
+            "--sandbox",
+            "workspace-write",
+            "-",
+        ]
+        .into_iter()
+        .map(str::to_owned)
+        .collect(),
         AgentId::BuiltIn(CliKind::Claude) => vec!["-p".into()],
         AgentId::BuiltIn(CliKind::Gemini) => {
             vec!["-p".into(), "Execute the task supplied on stdin".into()]

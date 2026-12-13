@@ -22,14 +22,22 @@ export function SettingsPanel() {
   );
 }
 
+type SettingsDraft = Omit<Settings, "retention_days"> & {
+  retention_days: number | null;
+};
+
 // UI · 변경 사항이 있는 환경 설정 저장
 function SettingsForm() {
   const stored = useAppStore((state) => state.data!.settings);
   const clis = useAppStore((state) => state.clis);
-  const [changes, setChanges] = useState<Partial<Settings>>({});
+  const [changes, setChanges] = useState<Partial<SettingsDraft>>({});
   const [saved, setSaved] = useState(false);
   const { busy, error, run, clearError } = useOperation();
-  const settings = { ...stored, ...changes };
+  const settings = {
+    ...stored,
+    ...changes,
+    retention_days: changes.retention_days ?? stored.retention_days,
+  };
   const chosen = changes.default_cli;
   if (chosen && !availableClis(clis).some((cli) => cli.kind === chosen)) {
     settings.default_cli = stored.default_cli;
@@ -39,7 +47,10 @@ function SettingsForm() {
   );
 
   // 입력 · 환경 설정 초안 필드 갱신
-  function update<K extends keyof Settings>(key: K, value: Settings[K]) {
+  function update<K extends keyof SettingsDraft>(
+    key: K,
+    value: SettingsDraft[K],
+  ) {
     setSaved(false);
     clearError();
     setChanges((current) => ({ ...current, [key]: value }));
@@ -97,20 +108,26 @@ function SettingsForm() {
           <span className="number-field">
             <input
               type="number"
-              required
               min="1"
               max="3650"
-              value={settings.retention_days || ""}
+              value={
+                changes.retention_days === null ? "" : settings.retention_days
+              }
+              placeholder={String(stored.retention_days)}
               aria-describedby="retention-help"
               onChange={(event) =>
-                update("retention_days", Number(event.target.value))
+                update(
+                  "retention_days",
+                  event.target.value === "" ? null : event.target.valueAsNumber,
+                )
               }
             />
             <span aria-hidden="true">일</span>
           </span>
         </label>
         <p id="retention-help" className="hint">
-          이 기간이 지나면 실행 기록과 결과 파일을 자동으로 삭제합니다.
+          비워 두면 현재 보관 기간을 사용합니다. 이 기간이 지나면 실행 기록과
+          결과 파일을 삭제합니다.
         </p>
         {error && (
           <p className="notice error" role="alert">

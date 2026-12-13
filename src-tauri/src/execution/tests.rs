@@ -31,16 +31,23 @@ fn prepare(repository: &StorageRepository, input: ScheduleInput) -> String {
     id
 }
 #[test]
-// 테스트 · noninteractive stdin preserves unicode quotes newlines
-fn noninteractive_stdin_preserves_unicode_quotes_newlines() {
-    let (directory, _, input) = fixture(0);
+// 테스트 · 빈 문서 폴더에서 작업 폴더와 프롬프트 전달
+fn codex_exec_runs_in_an_empty_folder_and_preserves_prompt() {
+    let (directory, _, mut input) = fixture(0);
+    let workspace = directory.path().join("문서 작업");
+    std::fs::create_dir(&workspace).unwrap();
+    let ScheduleTarget::Cli(target) = &mut input.target else {
+        unreachable!()
+    };
+    target.working_directory = workspace.to_str().unwrap().into();
+
     let result = execute(&input, &tempfile::tempfile().unwrap()).unwrap();
     assert_eq!(result, Some(0));
     assert_eq!(
-        std::fs::read_to_string(directory.path().join("received.txt")).unwrap(),
+        std::fs::read_to_string(workspace.join("received.txt")).unwrap(),
         input.prompt.as_ref()
     );
-    assert!(!directory.path().join("bad").exists());
+    assert!(!workspace.join("bad").exists());
 }
 #[test]
 fn custom_cli_receives_its_arguments_and_prompt() {

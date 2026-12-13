@@ -5,6 +5,7 @@ use crate::{
 };
 use std::{
     io::Read,
+    path::Path,
     process::{Child, Command, ExitStatus, Stdio},
     time::{Duration, Instant},
 };
@@ -13,7 +14,7 @@ const VERSION_TIMEOUT: Duration = Duration::from_secs(5);
 
 // CLI · 제한 시간 내 버전 조회
 pub fn version(path: &str) -> Result<String> {
-    let (status, version) = probe(path, &["--version"], false)?;
+    let (status, version) = probe(path, &["--version"], false, None)?;
     require(
         status.success(),
         "파일을 확인할 수 없습니다. 설치한 CLI 에이전트의 실행 파일을 다시 선택하세요.",
@@ -25,10 +26,14 @@ pub(super) fn probe(
     path: &str,
     args: &[&str],
     capture_stderr: bool,
+    directory: Option<&Path>,
 ) -> Result<(ExitStatus, String)> {
     let started = Instant::now();
     let args: Vec<_> = args.iter().map(|arg| (*arg).to_owned()).collect();
     let mut command = command(path, &args)?;
+    if let Some(directory) = directory {
+        command.current_dir(directory);
+    }
     let (stdout, stderr) = if capture_stderr {
         (Stdio::null(), Stdio::piped())
     } else {

@@ -51,6 +51,29 @@ it("테마를 변경해도 아직 탐지되지 않은 기본 CLI를 보존한다
   });
 });
 
+it("보관 기간을 비워도 기존 기간으로 다른 설정을 저장한다", async () => {
+  useAppStore.setState({
+    data: makeSnapshot({ settings: makeSettings({ retention_days: 180 }) }),
+  });
+  render(<SettingsPanel />);
+  fireEvent.change(
+    screen.getByRole("spinbutton", { name: "실행 기록 보관 기간" }),
+    {
+      target: { value: "" },
+    },
+  );
+  fireEvent.change(screen.getByLabelText("화면 색상"), {
+    target: { value: "dark" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "설정 저장" }));
+
+  await waitFor(() =>
+    expect(invoke).toHaveBeenCalledWith("save_settings", {
+      settings: expect.objectContaining({ retention_days: 180, theme: "dark" }),
+    }),
+  );
+});
+
 it("기본 에이전트를 연결 해제하면 선택 안 함이 표시된다", async () => {
   resetAppStore({ clis: [makeCli()] });
   vi.mocked(invoke).mockImplementation(async (command) => {

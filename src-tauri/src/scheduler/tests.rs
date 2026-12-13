@@ -124,12 +124,13 @@ fn custom_cli_preserves_its_registration_and_protects_pending_jobs() {
             CustomCli {
                 executable_path: executable_path.clone(),
                 options: CustomCliOptions {
-                    name: "팀 에이전트".into(),
+                    name: " ".into(),
                     arguments: vec!["--headless".into(), "example value".into()],
                 },
             },
         )
         .unwrap();
+    assert_eq!(info.custom.as_ref().unwrap().name, "codex");
     let AgentId::Custom(id) = info.kind else {
         panic!("직접 연결한 에이전트의 ID가 필요합니다.");
     };

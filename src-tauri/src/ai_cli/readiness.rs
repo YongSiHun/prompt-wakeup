@@ -24,7 +24,7 @@ pub(super) fn check(kind: CliKind, path: &str, directory: Option<&str>) -> Resul
     validate_identity(kind, path)?;
     Ok(CliReadiness {
         auth: authentication(kind, path),
-        directory_issue: directory.and_then(|dir| workspace(kind, path, dir).err()),
+        directory_issue: directory.and_then(|dir| validate_directory(dir, path).err()),
     })
 }
 
@@ -38,9 +38,13 @@ fn authentication(kind: CliKind, path: &str) -> AuthStatus {
 }
 
 fn codex_status(path: &str) -> AuthStatus {
-    match probe(path, &["login", "status"], true) {
+    let home = dirs::home_dir();
+    match probe(path, &["login", "status"], true, home.as_deref()) {
         Ok((status, _)) if status.success() => AuthStatus::SignedIn,
-        Ok((_, output)) if output.lines().any(|line| line.trim() == "Not logged in") => {
+        Ok((status, output))
+            if status.code() == Some(1)
+                && output.lines().any(|line| line.trim() == "Not logged in") =>
+        {
             AuthStatus::LoginRequired
         }
         _ => AuthStatus::Unverified,
@@ -56,7 +60,8 @@ struct ClaudeAuth {
 }
 
 fn claude_status(path: &str) -> AuthStatus {
-    let Ok((exit, output)) = probe(path, &["auth", "status"], false) else {
+    let home = dirs::home_dir();
+    let Ok((exit, output)) = probe(path, &["auth", "status"], false, home.as_deref()) else {
         return AuthStatus::Unverified;
     };
     match (exit.code(), serde_json::from_str::<ClaudeAuth>(&output)) {
@@ -136,26 +141,6 @@ fn has_env(name: &str) -> bool {
     std::env::var_os(name).is_some_and(|value| !value.is_empty())
 }
 
-fn workspace(kind: CliKind, cli_path: &str, directory: &str) -> Result<()> {
-    if directory.is_empty() {
-        return Err("프롬프트로 수정하거나 실행할 파일이 있는 폴더를 선택해 주세요.".into());
-    }
-    validate_directory(directory, cli_path)?;
-    if kind == CliKind::Codex && !inside_git_worktree(Path::new(directory)) {
-        return Err(
-            "프롬프트로 수정하거나 실행할 파일이 있는 프로젝트 폴더를 선택해 주세요.".into(),
-        );
-    }
-    Ok(())
-}
-
-fn inside_git_worktree(path: &Path) -> bool {
-    path.canonicalize()
-        .unwrap_or_else(|_| path.to_path_buf())
-        .ancestors()
-        .any(|parent| parent.join(".git").exists())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -192,16 +177,15 @@ mod tests {
     }
 
     #[test]
-    fn git_workspace_check_accepts_a_worktree_subdirectory() {
+    fn codex_readiness_accepts_an_empty_working_directory() {
         let directory = tempfile::tempdir().unwrap();
-        let subdirectory = directory.path().join("project").join("src");
-        std::fs::create_dir_all(&subdirectory).unwrap();
-        assert!(!inside_git_worktree(&subdirectory));
-        std::fs::write(
-            subdirectory.parent().unwrap().join(".git"),
-            "gitdir: another-directory",
-        )
-        .unwrap();
-        assert!(inside_git_worktree(&subdirectory));
+        let workspace = directory.path().join("workspace");
+        std::fs::create_dir(&workspace).unwrap();
+        let input = crate::test_support::input(directory.path());
+        let target = input.target.cli().unwrap();
+
+        let readiness = check(CliKind::Codex, &target.cli_path, workspace.to_str()).unwrap();
+
+        assert!(readiness.directory_issue.is_none());
     }
 }

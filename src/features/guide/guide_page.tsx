@@ -72,10 +72,8 @@ export function GuidePage({ navigate }: { navigate: (page: Page) => void }) {
           <li>
             <strong>예약 작업 → 새 예약</strong>
             <ul>
-              <li>작업 이름, AI 에이전트, 작업 폴더를 지정하세요.</li>
-              <li>
-                Codex CLI는 Git으로 관리하는 프로젝트 폴더에서 사용하세요.
-              </li>
+              <li>AI 에이전트와 작업 폴더를 지정하세요.</li>
+              <li>새 파일을 만드는 작업에는 빈 폴더를 선택해도 됩니다.</li>
             </ul>
           </li>
           <li>

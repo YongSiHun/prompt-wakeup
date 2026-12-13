@@ -5,13 +5,17 @@ import { tasks } from "../services/tasks";
 // UI · 폴더 직접 입력 및 선택
 export function DirectoryField({
   label,
+  name,
   hint,
+  validationError,
   value,
   onChange,
   required = false,
 }: {
   label: string;
+  name?: string;
   hint?: string;
+  validationError?: string;
   value: string;
   onChange: (path: string) => void;
   required?: boolean;
@@ -20,7 +24,8 @@ export function DirectoryField({
   const { busy, error, run, clearError } = useOperation();
   const hintId = `${id}-hint`;
   const errorId = `${id}-error`;
-  const describedBy = [hint && hintId, error && errorId]
+  const message = validationError ?? error;
+  const describedBy = [hint && hintId, message && errorId]
     .filter(Boolean)
     .join(" ");
 
@@ -45,7 +50,9 @@ export function DirectoryField({
       <div className="field-row">
         <input
           id={id}
+          name={name}
           required={required}
+          aria-invalid={Boolean(message) || undefined}
           readOnly={busy}
           value={value}
           title={value}
@@ -65,9 +72,9 @@ export function DirectoryField({
           폴더 선택
         </button>
       </div>
-      {error && (
+      {message && (
         <p id={errorId} className="field-error" role="alert">
-          {error}
+          {message}
         </p>
       )}
     </div>

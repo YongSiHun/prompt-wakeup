@@ -171,8 +171,19 @@ impl SchedulerManager {
         id: Option<uuid::Uuid>,
         mut cli: CustomCli,
     ) -> Result<CliInfo> {
-        cli.options.name = cli.options.name.trim().into();
         cli.executable_path = cli.executable_path.trim().into();
+        cli.options.name = cli.options.name.trim().into();
+        if cli.options.name.is_empty() {
+            cli.options.name = Path::new(&cli.executable_path)
+                .file_stem()
+                .and_then(|name| name.to_str())
+                .map(str::trim)
+                .filter(|name| !name.is_empty())
+                .unwrap_or("직접 연결한 에이전트")
+                .chars()
+                .take(100)
+                .collect();
+        }
         let assigned = id.unwrap_or_else(uuid::Uuid::new_v4);
         let info = ai_cli::inspect_custom(assigned, &cli);
         if let Some(error) = info.validation_error.as_ref() {

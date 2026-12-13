@@ -94,8 +94,11 @@ fn execution_result(id: &str, outcome: Result<Option<i32>>) -> RunResult {
 }
 // CLI · 비정상 종료 안내
 fn cli_error(code: Option<i32>) -> Option<String> {
-    (code != Some(0))
-        .then(|| "AI 에이전트가 작업을 끝내지 못했습니다. 실행 결과를 확인하세요.".into())
+    match code {
+        Some(0) => None,
+        Some(_) => Some("AI 에이전트 실행 중 오류가 발생했습니다. 실행 결과를 확인하세요.".into()),
+        None => Some("AI 에이전트가 중단됐습니다. 실행 결과를 확인하세요.".into()),
+    }
 }
 #[cfg(test)]
 mod tests;

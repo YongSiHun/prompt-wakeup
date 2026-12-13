@@ -50,7 +50,16 @@ fn verbose_version_output_does_not_fill_the_pipe() {
 
 // 테스트 · assert adapter arguments
 fn assert_adapter_arguments(plans: &[LaunchPlan; 3]) {
-    assert_eq!(plans[0].arguments, vec!["exec", "-"]);
+    assert_eq!(
+        plans[0].arguments,
+        [
+            "exec",
+            "--skip-git-repo-check",
+            "--sandbox",
+            "workspace-write",
+            "-"
+        ]
+    );
     assert_eq!(plans[1].arguments, vec!["-p"]);
     assert_eq!(
         plans[2].arguments,

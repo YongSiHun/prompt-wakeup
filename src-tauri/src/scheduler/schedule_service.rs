@@ -21,8 +21,10 @@ impl ScheduleService {
         id: Option<String>,
         mut input: ScheduleInput,
     ) -> Result<()> {
-        input.name = input.name.trim().to_string();
-        require(!input.name.is_empty(), "작업 이름을 입력하세요.")?;
+        input.name = input.name.trim().to_owned();
+        if input.name.is_empty() {
+            input.name = "새 예약 작업".into();
+        }
         require(
             input.scheduled_at > Utc::now(),
             "지금보다 늦은 시간으로 예약하세요.",
@@ -171,8 +173,10 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let mut state = empty_snapshot();
         let mut input = crate::test_support::input(directory.path());
-        input.name = " 새 예약 작업 ".into();
+        input.name = " ".into();
+        ScheduleService::validate(&input).unwrap();
         ScheduleService::upsert(&mut state, None, input.clone()).unwrap();
+        input.name = " 새 예약 작업 ".into();
         ScheduleService::upsert(&mut state, None, input.clone()).unwrap();
         assert_eq!(state.schedules[0].input.name, "새 예약 작업");
         assert_eq!(state.schedules[1].input.name, "새 예약 작업");

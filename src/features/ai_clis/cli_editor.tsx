@@ -191,8 +191,8 @@ export function CliEditor({
             <label>
               에이전트 이름
               <input
-                required
                 maxLength={100}
+                placeholder="비워 두면 파일 이름 사용"
                 value={name}
                 onChange={(event) => setName(event.target.value)}
               />
