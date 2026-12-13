@@ -1,36 +1,5 @@
 use super::*;
 
-#[cfg(windows)]
-#[test]
-fn manual_desktop_launch_checks_target_before_spawning_worker() {
-    use crate::models::{DesktopApp, DesktopConnection};
-
-    let directory = tempfile::tempdir().unwrap();
-    let repository = StorageRepository::at(directory.path().join("data")).unwrap();
-    let target = ScheduleTarget::Desktop {
-        desktop: DesktopConnection {
-            id: "test-app".into(),
-            app: DesktopApp {
-                name: "테스트 앱".into(),
-                path: directory
-                    .path()
-                    .join("missing.exe")
-                    .to_str()
-                    .unwrap()
-                    .into(),
-                window_title: String::new(),
-                prepare_shortcut: String::new(),
-                send_shortcut: "Enter".into(),
-            },
-        },
-    };
-    let id = uuid::Uuid::new_v4().to_string();
-
-    let error = launcher::launch(&repository, &id, &target, true).unwrap_err();
-
-    assert!(error.contains("설치한 앱의 .exe 파일"), "{error}");
-}
-
 // 테스트 · fixture
 fn fixture(code: i32) -> (tempfile::TempDir, StorageRepository, ScheduleInput) {
     let directory = tempfile::tempdir().unwrap();
@@ -63,9 +32,9 @@ fn prepare(repository: &StorageRepository, input: ScheduleInput) -> String {
 #[test]
 // 테스트 · noninteractive stdin preserves unicode quotes newlines
 fn noninteractive_stdin_preserves_unicode_quotes_newlines() {
-    let (directory, repository, input) = fixture(0);
-    let result = execute(&repository, &input, &tempfile::tempfile().unwrap()).unwrap();
-    assert!(matches!(result, JobOutcome::CliExit(Some(0))));
+    let (directory, _, input) = fixture(0);
+    let result = execute(&input, &tempfile::tempfile().unwrap()).unwrap();
+    assert_eq!(result, Some(0));
     assert_eq!(
         std::fs::read_to_string(directory.path().join("received.txt")).unwrap(),
         input.prompt.as_ref()
@@ -87,9 +56,9 @@ fn nonzero_exit_is_recorded_without_retry() {
 #[test]
 // 테스트 · denied cli exit is not completed
 fn denied_cli_exit_is_not_completed() {
-    let (_directory, repository, input) = fixture(13);
-    let result = execute(&repository, &input, &tempfile::tempfile().unwrap()).unwrap();
-    assert!(matches!(result, JobOutcome::CliExit(Some(13))));
+    let (_directory, _, input) = fixture(13);
+    let result = execute(&input, &tempfile::tempfile().unwrap()).unwrap();
+    assert_eq!(result, Some(13));
 }
 #[test]
 // 테스트 · tampered ticket never runs

@@ -1,33 +1,11 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { Page } from "../../components/app_shell";
-import { Modal, ModalCancelButton } from "../../components/modal";
-import { QuickSetup } from "./quick_setup";
-
-const skipGuideKey = "prompt-wakeup.skip-startup-guide";
-
-const steps = [
-  {
-    title: "에이전트 연결",
-    description: "원터치 설정을 쓰거나 설정에서 데스크톱 앱을 추가하세요.",
-    label: "설정 열기",
-    page: "settings",
-    imagePosition: "left",
-  },
-  {
-    title: "작업 예약",
-    description: "새 예약에서 에이전트, 요청 내용, 실행 시간을 정하세요.",
-    label: "예약 작업 열기",
-    page: "schedules",
-    imagePosition: "center",
-  },
-  {
-    title: "결과 확인",
-    description: "실행 기록에서 성공 여부와 결과를 확인하세요.",
-    label: "실행 기록 열기",
-    page: "executions",
-    imagePosition: "right",
-  },
-] as const;
+import {
+  ConnectionExample,
+  ExecutionExample,
+  ReservationExample,
+} from "./guide_examples";
+import { GuideTour } from "./guide_tour";
 
 export function GuidePage({ navigate }: { navigate: (page: Page) => void }) {
   const [showTour, setShowTour] = useState(false);
@@ -35,37 +13,97 @@ export function GuidePage({ navigate }: { navigate: (page: Page) => void }) {
     <section className="page">
       <header className="page-heading">
         <h1 tabIndex={-1}>사용 가이드</h1>
-        <div className="actions">
-          <button
-            type="button"
-            title="처음 사용하는 방법을 단계별로 봅니다."
-            onClick={() => setShowTour(true)}
-          >
-            단계별 가이드
-          </button>
-          <QuickSetup />
-        </div>
+        <button
+          type="button"
+          title="처음 사용하기 가이드를 다시 엽니다."
+          onClick={() => setShowTour(true)}
+        >
+          단계별 가이드
+        </button>
       </header>
-      <div className="guide-steps">
-        {steps.map((step) => (
-          <section className="panel guide-step" key={step.page}>
-            <GuideIllustration position={step.imagePosition} />
-            <h2>{step.title}</h2>
-            <p>{step.description}</p>
-            <button
-              type="button"
-              title={step.description}
-              onClick={() => navigate(step.page)}
-            >
-              {step.label}
-            </button>
-          </section>
-        ))}
-      </div>
-      <p className="notice warning setup-warning">
-        <strong>예약 시간에는 기기를 켜 두세요.</strong> 데스크톱 앱을 쓰면{" "}
-        <strong>화면 잠금을 풀고</strong> 입력란을 열어 두세요.
+      <p className="guide-intro">
+        Codex CLI에 프로젝트 테스트를 맡기는 예시로 첫 예약을 만들어 보세요.
+        Claude Code와 Gemini CLI도 같은 순서로 예약할 수 있습니다.
       </p>
+      <GuideSection
+        title="CLI 연결하고 로그인하기"
+        action="설정 열기"
+        onNavigate={() => navigate("settings")}
+        example={<ConnectionExample />}
+      >
+        <ol>
+          <li>
+            <strong>설정 → 원터치 설정</strong>에서 사용할 CLI를 고르고{" "}
+            <strong>기본 에이전트로 설정</strong>을 누르세요. 설치된 CLI를 먼저
+            찾고, 설치가 필요하면 Node.js LTS를 준비하라는 안내가 나옵니다.
+          </li>
+          <li>
+            이미 설치한 CLI가 목록에 없으면 <strong>CLI 에이전트</strong>에서{" "}
+            <strong>다시 찾기</strong>를 누르세요. 실행 파일의 위치를 알면{" "}
+            <strong>직접 연결</strong>로 선택할 수 있습니다.
+          </li>
+          <li>
+            로그인 안내가 나오면 <strong>로그인 창 열기</strong>에서 계정에
+            로그인하세요. PromptWakeup으로 돌아와{" "}
+            <strong>준비 다시 확인</strong>을 누르세요.
+          </li>
+        </ol>
+      </GuideSection>
+      <GuideSection
+        title="작업 폴더와 실행 시간 정하기"
+        action="예약 작업 열기"
+        onNavigate={() => navigate("schedules")}
+        example={<ReservationExample />}
+      >
+        <ol>
+          <li>
+            <strong>예약 작업 → 새 예약</strong>에서 알아보기 쉬운{" "}
+            <strong>작업 이름</strong>을 입력하고, 연결한{" "}
+            <strong>AI 에이전트</strong>를 선택하세요.
+          </li>
+          <li>
+            <strong>폴더 선택</strong>에서 프롬프트로 수정하거나 실행할 파일이
+            들어 있는 폴더를 고르세요. Codex CLI를 쓸 때는 Git으로 관리하는
+            프로젝트 폴더나 그 안의 폴더를 선택하세요.
+          </li>
+          <li>
+            <strong>요청 내용</strong>에는 실행할 일과 확인할 결과를 구체적으로
+            적으세요. 기기에 표시되는 시간 기준으로 날짜와 시·분·초를 지정하고{" "}
+            <strong>예약 저장</strong>을 누르세요.
+          </li>
+        </ol>
+        <p className="notice warning setup-warning">
+          예약 시간에 기기가 켜져 있고 절전 상태가 아니어야 합니다. 창을 닫을 때{" "}
+          <strong>창만 닫기</strong>를 누르면 PromptWakeup이 계속 실행됩니다.
+        </p>
+      </GuideSection>
+      <GuideSection
+        title="실행 상태와 결과 확인하기"
+        action="실행 기록 열기"
+        onNavigate={() => navigate("executions")}
+        example={<ExecutionExample />}
+      >
+        <ol>
+          <li>
+            예약을 바로 확인하려면 예약 카드의 <strong>지금 실행</strong>을
+            누르세요. 이 작업을 즉시 한 번 실행합니다.
+          </li>
+          <li>
+            <strong>실행 기록</strong>에서 작업의 상태를 확인하고 접힌 기록은{" "}
+            <strong>자세히 보기</strong>로 펼치세요.{" "}
+            <strong>요청 내용 보기</strong>에서 실행한 프롬프트를 확인할 수
+            있습니다.
+          </li>
+          <li>
+            실패했다면 <strong>실행 결과</strong>에서 오류 메시지를 확인하세요.{" "}
+            <strong>파일 열기</strong>로 전체 출력을 볼 수 있습니다.
+          </li>
+        </ol>
+        <p className="hint">
+          전원이 꺼져 있거나 절전 중에 시각이 지나면 <strong>예약 작업</strong>{" "}
+          아래의 <strong>취소하거나 놓친 예약</strong>에 표시됩니다.
+        </p>
+      </GuideSection>
       {showTour && (
         <GuideTour onClose={() => setShowTour(false)} navigate={navigate} />
       )}
@@ -73,98 +111,29 @@ export function GuidePage({ navigate }: { navigate: (page: Page) => void }) {
   );
 }
 
-export function StartupGuide({ navigate }: { navigate: (page: Page) => void }) {
-  const [open, setOpen] = useState(
-    () => localStorage.getItem(skipGuideKey) !== "1",
-  );
-  if (!open) return null;
-  return (
-    <GuideTour onClose={() => setOpen(false)} navigate={navigate} startup />
-  );
-}
-
-function GuideTour({
-  onClose,
-  navigate,
-  startup = false,
+function GuideSection({
+  title,
+  action,
+  onNavigate,
+  example,
+  children,
 }: {
-  onClose: () => void;
-  navigate: (page: Page) => void;
-  startup?: boolean;
+  title: string;
+  action: string;
+  onNavigate: () => void;
+  example: ReactNode;
+  children: ReactNode;
 }) {
-  const [index, setIndex] = useState(0);
-  const step = steps[index]!;
-  const last = index === steps.length - 1;
-
   return (
-    <Modal title="처음 사용하기" onClose={onClose}>
-      <div className="modal-message guide-tour" aria-live="polite">
-        <GuideIllustration position={step.imagePosition} />
-        <h3>{step.title}</h3>
-        <p>{step.description}</p>
-        <div className="actions">
-          <button
-            type="button"
-            title={step.description}
-            onClick={() => {
-              onClose();
-              navigate(step.page);
-            }}
-          >
-            {step.label}
-          </button>
-          {index === 0 && <QuickSetup />}
-        </div>
+    <section className="panel guide-section">
+      <div className="guide-instructions">
+        <h2>{title}</h2>
+        {children}
+        <button type="button" onClick={onNavigate}>
+          {action}
+        </button>
       </div>
-      <footer className="modal-actions guide-tour-actions">
-        {startup && (
-          <label className="guide-opt-out">
-            <input
-              type="checkbox"
-              onChange={(event) => {
-                if (event.target.checked)
-                  localStorage.setItem(skipGuideKey, "1");
-                else localStorage.removeItem(skipGuideKey);
-              }}
-            />
-            다시 보지 않음
-          </label>
-        )}
-        {index > 0 && (
-          <button
-            type="button"
-            title="이전 단계를 봅니다."
-            onClick={() => setIndex(index - 1)}
-          >
-            이전
-          </button>
-        )}
-        {last ? (
-          <ModalCancelButton className="primary" title="가이드를 마칩니다.">
-            완료
-          </ModalCancelButton>
-        ) : (
-          <button
-            type="button"
-            className="primary"
-            title="다음 단계를 봅니다."
-            data-autofocus
-            onClick={() => setIndex(index + 1)}
-          >
-            다음
-          </button>
-        )}
-      </footer>
-    </Modal>
-  );
-}
-
-function GuideIllustration({ position }: { position: string }) {
-  return (
-    <div
-      className="guide-illustration"
-      aria-hidden="true"
-      data-position={position}
-    />
+      {example}
+    </section>
   );
 }

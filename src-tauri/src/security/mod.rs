@@ -4,7 +4,7 @@ pub(crate) mod windows;
 #[cfg(unix)]
 use crate::storage::err;
 use crate::{
-    models::{ScheduleInput, ScheduleTarget},
+    models::{CliTarget, ScheduleInput},
     storage::Result,
 };
 use chrono::{LocalResult, NaiveDateTime, TimeZone, Utc};
@@ -27,24 +27,17 @@ impl SecurityValidator {
         Ok(path.to_path_buf())
     }
     // 검증 · 예약 입력
-    pub fn input(input: &ScheduleInput, future: bool) -> Result<()> {
+    pub fn input(input: &ScheduleInput, future: bool) -> Result<&CliTarget> {
         validate_content(input)?;
-        match &input.target {
-            ScheduleTarget::Cli {
-                cli,
-                cli_path,
-                working_directory,
-            } => {
-                validate_directory(working_directory, cli_path)?;
-                crate::ai_cli::validate_identity(*cli, cli_path)?;
-            }
-            ScheduleTarget::Desktop { desktop } => crate::desktop_app::validate(&desktop.app)?,
-        }
+        let target = input.target.cli()?;
+        validate_directory(&target.working_directory, &target.cli_path)?;
+        crate::ai_cli::validate_identity(target.cli, &target.cli_path)?;
         require(
             !future || input.scheduled_at > Utc::now(),
             "지금보다 늦은 시간으로 예약하세요.",
         )?;
-        validate_time(input)
+        validate_time(input)?;
+        Ok(target)
     }
 }
 

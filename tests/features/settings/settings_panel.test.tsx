@@ -9,6 +9,8 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import { SettingsPanel } from "../../../src/features/settings/settings_panel";
 import { useAppStore } from "../../../src/stores/app_store";
+import { deferred } from "../../support/deferred";
+import type { CliInfo } from "../../../src/types";
 import { resetAppStore } from "../../support/app_store";
 import { makeCli, makeSettings, makeSnapshot } from "../../support/fixtures";
 
@@ -59,91 +61,58 @@ it("기본값을 비운 설정은 사용 가능한 CLI만 선택할 수 있다",
     (screen.getByLabelText("기본 AI 에이전트") as HTMLSelectElement).options,
   ).toHaveLength(1);
 });
-it.each([
-  ["ChatGPT · Codex", "codex_desktop", "ChatGPT"],
-  ["Claude Desktop", "claude_desktop", "Claude"],
-  ["Gemini", "gemini_desktop", "Gemini"],
-])(
-  "%s 설치가 감지되면 앱을 열고 실행 조건을 확인할 수 있다",
-  async (label, page, name) => {
-    const app = { name, path: "C:/test/" + name + ".exe" };
-    vi.mocked(invoke).mockImplementation(async (command) => {
-      if (command === "installed_desktop_apps") return [app];
-    });
-    render(<SettingsPanel />);
-    const desktop = within(
-      screen.getByRole("region", { name: "데스크톱 에이전트" }),
-    );
-    fireEvent.click(
-      desktop.getByRole("button", { name: label + " 설치·연결" }),
-    );
-    const editor = within(
-      screen.getByRole("dialog", { name: label + " 연결" }),
-    );
-    fireEvent.click(editor.getByRole("button", { name: label + " 다운로드" }));
-    await editor.findByText(label + " 설치를 마치고 돌아오세요.");
-    expect(invoke).toHaveBeenCalledWith("open_setup_page", { page });
 
-    fireEvent(window, new Event("focus"));
-    expect(await editor.findByText("로그인이 필요하면")).toBeTruthy();
-    expect(invoke).toHaveBeenCalledWith("open_desktop_app", { path: app.path });
-    fireEvent.click(editor.getByRole("button", { name: "준비 확인" }));
-    expect(
-      await editor.findByText("실행 조건을 확인했습니다. 연결하기를 누르세요."),
-    ).toBeTruthy();
-    expect(
-      editor.getByRole<HTMLButtonElement>("button", { name: "연결하기" })
-        .disabled,
-    ).toBe(false);
-  },
-);
-
-it("두 목록에서 연결 상태와 설정 동작을 같은 위치에 표시한다", async () => {
-  const chatgpt = { name: "ChatGPT", path: "C:/Apps/ChatGPT.exe" };
-  const custom = {
-    id: "custom",
-    name: "메모 도우미",
-    path: "C:/Apps/Notes.exe",
-    window_title: "",
-    prepare_shortcut: "",
-    send_shortcut: "Enter",
-  };
-  useAppStore.setState({
-    installedApps: [chatgpt],
-    clis: [makeCli()],
-    data: makeSnapshot({ desktop_apps: [custom] }),
+it("원터치 설정은 선택한 CLI를 기본값으로 저장하고 확인 결과를 보여준다", async () => {
+  resetAppStore();
+  const cli = makeCli({
+    kind: "claude",
+    executable_path: "C:/test/claude.cmd",
+  });
+  const installation = deferred<CliInfo>();
+  vi.mocked(invoke).mockImplementation(async (command) => {
+    switch (command) {
+      case "install_cli":
+        return installation.promise;
+      case "open_cli_login":
+        return;
+      case "snapshot":
+        return makeSnapshot({
+          settings: makeSettings({ default_cli: "claude" }),
+        });
+      case "check_cli_setup":
+        return { auth: "login_required", directory_issue: null };
+      default:
+        throw new Error("Unexpected command " + command);
+    }
   });
   render(<SettingsPanel />);
+  fireEvent.click(screen.getByRole("button", { name: "원터치 설정" }));
+  const dialog = screen.getByRole("dialog", { name: "원터치 설정" });
+  fireEvent.change(within(dialog).getByLabelText("기본으로 사용할 CLI"), {
+    target: { value: "claude" },
+  });
+  fireEvent.click(
+    within(dialog).getByRole("button", { name: "기본 에이전트로 설정" }),
+  );
 
-  const desktop = within(
-    screen.getByRole("region", { name: "데스크톱 에이전트" }),
-  );
-  const cli = within(screen.getByRole("region", { name: "CLI 에이전트" }));
+  const installing = within(dialog).getByText("설치·연결", { selector: "li" });
+  expect(installing.getAttribute("aria-current")).toBe("step");
+  expect(installing.getAttribute("aria-busy")).toBe("true");
+  installation.resolve(cli);
   expect(
-    desktop
-      .getAllByRole("heading", { level: 3 })
-      .map((heading) => heading.textContent),
-  ).toEqual(["ChatGPT", "Claude Desktop", "Gemini", "메모 도우미"]);
+    await within(dialog).findByText("열린 창에서 계정에 로그인하세요."),
+  ).toBeTruthy();
+  expect(invoke).toHaveBeenCalledWith("open_cli_login", {
+    kind: "claude",
+    path: cli.executable_path,
+  });
   expect(
-    cli
-      .getAllByRole("heading", { level: 3 })
-      .map((heading) => heading.textContent),
-  ).toEqual(["Codex CLI", "Claude Code", "Gemini CLI"]);
-
-  const desktopRow = within(
-    desktop.getByRole("heading", { name: "ChatGPT" }).closest("article")!,
-  );
-  const cliRow = within(
-    cli.getByRole("heading", { name: "Codex CLI" }).closest("article")!,
-  );
-  expect(desktopRow.getByText("연결됨")).toBeTruthy();
-  expect(cliRow.getByText("연결됨")).toBeTruthy();
-  expect(
-    desktopRow.getByRole("button", { name: "ChatGPT 설정" }).textContent,
-  ).toBe("설정");
-  expect(
-    cliRow.getByRole("button", { name: "Codex CLI 설정" }).textContent,
-  ).toBe("설정");
-  expect(await desktopRow.findByText("실행 조건을 확인했습니다.")).toBeTruthy();
-  expect(await cliRow.findByText("로그인을 확인했습니다.")).toBeTruthy();
+    within(dialog).queryByRole("button", { name: "닫기 도움말" }),
+  ).toBeNull();
+  expect(invoke).toHaveBeenCalledWith("install_cli", {
+    kind: "claude",
+    makeDefault: true,
+  });
+  expect(useAppStore.getState().data!.settings.default_cli).toBe("claude");
+  expect(useAppStore.getState().clis).toContainEqual(cli);
 });

@@ -8,11 +8,8 @@ pub struct ScheduleService;
 impl ScheduleService {
     // 검증 · 입력 정책
     pub fn validate(input: &ScheduleInput) -> Result<()> {
-        SecurityValidator::input(input, true)?;
-        if let ScheduleTarget::Cli { cli_path, .. } = &input.target {
-            crate::ai_cli::version(cli_path)?;
-        }
-        Ok(())
+        let target = SecurityValidator::input(input, true)?;
+        crate::ai_cli::version(&target.cli_path).map(|_| ())
     }
     // 상태 · ID별 예약 저장
     pub fn upsert(

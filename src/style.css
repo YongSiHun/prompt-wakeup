@@ -723,15 +723,6 @@ textarea {
   grid-column: 1 / -1;
 }
 
-.desktop-input-settings > summary {
-  cursor: pointer;
-  color: var(--accent);
-}
-
-.desktop-input-settings > .form-fields {
-  margin-top: 9px;
-}
-
 .field-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px 14px;
@@ -1038,20 +1029,114 @@ button.help-trigger[aria-expanded="true"] {
   justify-self: start;
 }
 
-.guide-steps {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 215px), 1fr));
-  gap: 14px;
+.guide-intro {
+  max-inline-size: 62ch;
+  color: var(--muted);
 }
 
-.guide-step {
+.guide-section {
   display: grid;
-  grid-template-rows: auto auto 1fr auto;
-  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+  align-items: start;
+  gap: 18px 26px;
+  padding: clamp(14px, 3vw, 24px);
 }
 
-.guide-step > button {
-  justify-self: start;
+.guide-instructions {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  min-width: 0;
+}
+
+.guide-instructions ol {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding-inline-start: 1.4em;
+}
+
+.guide-instructions li::marker {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.guide-example {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.guide-preview {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--ink);
+  background: var(--subtle);
+}
+
+.guide-preview-header {
+  padding: 8px 12px;
+  background: var(--selected);
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.guide-preview-body,
+.guide-preview-card {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+}
+
+.guide-preview-card,
+.guide-preview-fields dd {
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface);
+}
+
+.guide-preview-fields {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+}
+
+.guide-preview-fields dt {
+  margin-block-end: 2px;
+  font-weight: 650;
+}
+
+.guide-preview-fields dd {
+  margin: 0;
+  padding: 4px 8px;
+  overflow-wrap: anywhere;
+}
+
+.guide-preview-button {
+  display: inline-block;
+  width: fit-content;
+  padding: 3px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  font-weight: 650;
+}
+
+.guide-preview-primary {
+  justify-self: end;
+  border-color: transparent;
+  background: var(--action);
+  color: #fff;
+}
+
+.guide-preview-output {
+  padding: 7px 9px;
+  border-radius: 6px;
+  background: var(--subtle);
 }
 
 .guide-illustration {
@@ -1089,22 +1174,7 @@ button.help-trigger[aria-expanded="true"] {
 }
 
 .guide-opt-out {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
   margin-inline-end: auto;
-}
-
-.guide-opt-out input {
-  width: 1rem;
-  height: 1rem;
-  min-height: 0;
-  margin: 0;
-  accent-color: var(--action);
-}
-
-.desktop-input-settings > .setup-options {
-  padding-block-start: 9px;
 }
 
 .readiness-check {

@@ -15,11 +15,11 @@ pub(crate) fn input(directory: &Path) -> ScheduleInput {
         DateTime::from_timestamp((Utc::now() + chrono::Duration::hours(1)).timestamp(), 0).unwrap();
     ScheduleInput {
         name: "한글 예약".into(),
-        target: ScheduleTarget::Cli {
+        target: ScheduleTarget::Cli(CliTarget {
             cli: CliKind::Codex,
             cli_path: cli.to_string_lossy().into(),
             working_directory: directory.to_string_lossy().into(),
-        },
+        }),
         prompt: "한글 ' \" & $(touch bad) \n다음 줄 %PATH%".into(),
         scheduled_at: time,
         timezone: "Asia/Seoul".into(),

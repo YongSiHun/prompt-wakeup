@@ -116,11 +116,13 @@ fn has_env(name: &str) -> bool {
 
 fn workspace(kind: CliKind, cli_path: &str, directory: &str) -> Result<()> {
     if directory.is_empty() {
-        return Err("CLI 작업을 실행할 폴더를 선택하세요.".into());
+        return Err("프롬프트로 수정하거나 실행할 파일이 있는 폴더를 선택해 주세요.".into());
     }
     validate_directory(directory, cli_path)?;
     if kind == CliKind::Codex && !inside_git_worktree(Path::new(directory)) {
-        return Err("Codex CLI 예약에는 Git 저장소 안의 작업 폴더가 필요합니다. 프로젝트 폴더를 선택하세요.".into());
+        return Err(
+            "프롬프트로 수정하거나 실행할 파일이 있는 프로젝트 폴더를 선택해 주세요.".into(),
+        );
     }
     Ok(())
 }

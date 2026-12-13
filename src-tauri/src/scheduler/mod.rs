@@ -1,4 +1,3 @@
-mod desktop_connections;
 mod poll;
 mod queries;
 mod reconciliation;
@@ -24,8 +23,7 @@ use std::sync::{
     Arc, Mutex, MutexGuard,
 };
 
-type JobLaunch =
-    dyn Fn(&StorageRepository, &str, &ScheduleTarget, bool) -> Result<()> + Send + Sync;
+type JobLaunch = dyn Fn(&str) -> Result<()> + Send + Sync;
 pub struct SchedulerManager {
     repository: StorageRepository,
     state: Mutex<Snapshot>,
@@ -42,6 +40,7 @@ impl SchedulerManager {
         SettingsService::validate(&original.settings)?;
         let mut state = original.clone();
         poll::recover(&mut state, Utc::now());
+        retire_desktop_schedules(&mut state);
         repository.save_changes(&original, &state)?;
         repository.key(true)?;
         Ok(Arc::new(Self {
@@ -86,9 +85,8 @@ impl SchedulerManager {
     pub fn upsert(&self, id: Option<String>, input: ScheduleInput) -> Result<()> {
         ScheduleService::validate(&input)?;
         self.edit_state(|state| {
-            if let ScheduleTarget::Cli { cli, cli_path, .. } = &input.target {
-                ai_cli::validate_identity(*cli, cli_path)?;
-            }
+            let target = input.target.cli()?;
+            ai_cli::validate_identity(target.cli, &target.cli_path)?;
             ScheduleService::upsert(state, id, input)
         })
     }
@@ -186,7 +184,6 @@ impl SchedulerManager {
                 .insert(info.kind.name().into(), info.executable_path.clone());
             if make_default {
                 settings.default_cli = Some(info.kind);
-                settings.default_desktop_app = None;
             }
             Ok(settings)
         })?;
@@ -210,14 +207,7 @@ impl SchedulerManager {
         };
         // Starting a process outside the lock lets the scheduler observe quick completions.
         let result = ExecutionService::prepare(&self.repository, &schedule, &execution_id)
-            .and_then(|_| {
-                (self.job_launcher)(
-                    &self.repository,
-                    &execution_id,
-                    &schedule.input.target,
-                    manual,
-                )
-            });
+            .and_then(|_| (self.job_launcher)(&execution_id));
         self.finish_launch(id, &execution_id, &result)?;
         result.map(|()| true)
     }
@@ -230,6 +220,7 @@ impl SchedulerManager {
         };
         let mut next = guard.clone();
         let schedule = &mut next.schedules[index];
+        schedule.input.target.cli()?;
         let selected = schedule.clone();
         schedule.status = ScheduleStatus::Launching;
         let execution = ExecutionRecord::new(&selected);
@@ -308,11 +299,31 @@ impl SchedulerManager {
         self.repository.save("settings.json", &state.settings)
     }
 }
+// 상태 · 업데이트 이전에 만든 대기 예약을 취소합니다.
+fn retire_desktop_schedules(state: &mut Snapshot) {
+    let mut canceled = 0;
+    for schedule in state.schedules.iter_mut().filter(|schedule| {
+        schedule.status == ScheduleStatus::Pending && schedule.input.target.cli().is_err()
+    }) {
+        schedule.status = ScheduleStatus::Canceled;
+        canceled += 1;
+    }
+    if canceled > 0 {
+        state.warnings.push(format!(
+            "앱 업데이트로 데스크톱 앱 예약 {canceled}개를 취소했습니다. 같은 작업을 계속하려면 CLI로 새 예약을 만드세요."
+        ));
+    }
+}
+
 fn uses_installation(schedule: &Schedule, prefix: &Path) -> bool {
     if schedule.status != ScheduleStatus::Pending && !schedule.status.is_running() {
         return false;
     }
-    matches!(&schedule.input.target, ScheduleTarget::Cli { cli_path, .. } if is_inside_installation(cli_path, prefix))
+    schedule
+        .input
+        .target
+        .cli()
+        .is_ok_and(|target| is_inside_installation(&target.cli_path, prefix))
 }
 
 fn is_inside_installation(path: &str, prefix: &Path) -> bool {

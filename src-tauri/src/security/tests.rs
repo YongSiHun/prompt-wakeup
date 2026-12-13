@@ -1,5 +1,5 @@
 use super::*;
-use crate::test_support::input;
+use crate::{models::ScheduleTarget, test_support::input};
 
 #[test]
 // 테스트 · utc local roundtrip and dst rejection
@@ -25,10 +25,10 @@ fn invalid_path_and_empty_prompt_rejected() {
     input.prompt = " ".into();
     assert!(SecurityValidator::input(&input, true).is_err());
     input.prompt = "ok".into();
-    let ScheduleTarget::Cli { cli_path, .. } = &mut input.target else {
+    let ScheduleTarget::Cli(target) = &mut input.target else {
         unreachable!()
     };
-    *cli_path = "relative/codex".into();
+    target.cli_path = "relative/codex".into();
     assert!(SecurityValidator::input(&input, true).is_err());
 }
 

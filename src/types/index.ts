@@ -1,11 +1,7 @@
 export const cliKinds = ["codex", "claude", "gemini"] as const;
 export type CliKind = (typeof cliKinds)[number];
 
-export type SetupPage =
-  | `${CliKind}_cli`
-  | `${CliKind}_desktop`
-  | "gemini_auth"
-  | "node_js";
+export type SetupPage = `${CliKind}_cli` | "gemini_auth" | "node_js";
 
 export interface CliPreflight {
   auth:
@@ -32,25 +28,13 @@ export interface CliInfo {
   version: string | null;
   validation_error: string | null;
 }
-export interface InstalledApp {
-  name: string;
-  path: string;
-}
-export interface DesktopApp extends InstalledApp {
-  window_title: string;
-  prepare_shortcut: string;
-  send_shortcut: string;
-}
-export interface DesktopConnection extends DesktopApp {
-  id: string;
-}
-export type AgentValue = CliKind | `app:${string}` | "";
-export type CliTarget = {
+export type AgentValue = CliKind | "";
+type CliTarget = {
   cli: CliKind;
   cli_path: string;
   working_directory: string;
 };
-export type ScheduleTarget = CliTarget | { desktop: DesktopConnection };
+// 실행 기록과 취소된 예약은 업데이트 이전의 에이전트 이름도 표시합니다.
 export type TargetLabel = { cli: CliKind } | { desktop_name: string };
 
 interface ScheduleFields {
@@ -60,7 +44,7 @@ interface ScheduleFields {
   timezone: string;
   local_time: string;
 }
-export type ScheduleInput = ScheduleFields & ScheduleTarget;
+export type ScheduleInput = ScheduleFields & CliTarget;
 export type Schedule = ScheduleInput & { id: string; status: Status };
 export type ScheduleSummary = Pick<
   Schedule,
@@ -94,7 +78,6 @@ export interface OutputPreview {
 
 export interface Settings {
   default_cli: CliKind | null;
-  default_desktop_app: string | null;
   default_directory: string;
   theme: "system" | "light" | "dark";
   retention_days: number;
@@ -103,7 +86,6 @@ export interface Snapshot {
   schedules: ScheduleSummary[];
   executions: ExecutionRecord[];
   settings: Settings;
-  desktop_apps: DesktopConnection[];
   has_more_executions: boolean;
   warnings: string[];
 }

@@ -25,11 +25,18 @@ it("설치가 감지되지 않아도 선택한 종류에 경로를 등록한다"
     kind: "claude",
     executable_path: "C:/custom/claude.exe",
   });
-  vi.mocked(invoke).mockResolvedValue(cli);
+  vi.mocked(invoke).mockImplementation(async (command) =>
+    command === "manual_cli"
+      ? cli
+      : { auth: "signed_in", directory_issue: null },
+  );
   render(<CliCatalog />);
   fireEvent.click(
-    screen.getByRole("button", { name: "Claude Code 설치·연결" }),
+    screen.getByRole("button", { name: "CLI 에이전트 직접 연결" }),
   );
+  fireEvent.change(screen.getByLabelText("AI 에이전트"), {
+    target: { value: cli.kind },
+  });
   fireEvent.change(screen.getByLabelText("파일 위치"), {
     target: { value: "  " + cli.executable_path + "  " },
   });
@@ -40,6 +47,7 @@ it("설치가 감지되지 않아도 선택한 종류에 경로를 등록한다"
     path: cli.executable_path,
   });
   expect(screen.getByText(cli.executable_path)).toBeTruthy();
+  expect(await screen.findByText("로그인을 확인했습니다.")).toBeTruthy();
 });
 
 it("재탐색 버튼이 탐색을 요청한다", () => {

@@ -21,12 +21,10 @@ export function CliEditor({
   kind: initialKind,
   path: initialPath = "",
   onClose,
-  onSaved,
 }: {
   kind?: CliKind;
   path?: string;
   onClose: () => void;
-  onSaved?: (cli: CliInfo) => void;
 }) {
   const pathId = useId();
   const [initial] = useState({ kind: initialKind, path: initialPath });
@@ -60,7 +58,6 @@ export function CliEditor({
     void install.run(async () => {
       const cli = await useAppStore.getState().installCli(kind);
       setConnected(cli);
-      onSaved?.(cli);
     });
   }
 
@@ -71,8 +68,7 @@ export function CliEditor({
     void save.run(async () => {
       if (!kind) throw new Error("연결할 CLI 에이전트를 선택하세요.");
       if (!path.trim()) throw new Error("연결할 파일을 선택하세요.");
-      const cli = await useAppStore.getState().registerCli(kind, path);
-      onSaved?.(cli);
+      await useAppStore.getState().registerCli(kind, path);
       onClose();
     });
   }

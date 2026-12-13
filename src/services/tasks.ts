@@ -3,9 +3,6 @@ import type {
   CliInfo,
   CliKind,
   CliPreflight,
-  DesktopApp,
-  DesktopConnection,
-  InstalledApp,
   ExecutionPrompt,
   OutputPreview,
   Schedule,
@@ -81,16 +78,6 @@ export const tasks = {
     }),
   openSetupPage: (page: SetupPage) =>
     desktop.request<void>("open_setup_page", { page }),
-  checkDesktopSetup: (path: string, windowTitle: string) =>
-    desktop.request<void>("check_desktop_setup", { path, windowTitle }),
-  installedApps: () =>
-    desktop.request<InstalledApp[]>("installed_desktop_apps"),
-  openDesktopApp: (path: string) =>
-    desktop.request<void>("open_desktop_app", { path }),
-  saveDesktopApp: (id: string | null, app: DesktopApp) =>
-    desktop.request<DesktopConnection>("save_desktop_app", { id, app }),
-  removeDesktopApp: (id: string) =>
-    desktop.request<void>("remove_desktop_app", { id }),
   // IPC · 트레이로 보내기 또는 종료
   closeApp: (action: "tray" | "quit") =>
     desktop.request<void>("close_app", { action }),

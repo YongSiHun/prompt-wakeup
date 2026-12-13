@@ -1,9 +1,6 @@
 use super::{settings_service::Preferences, SchedulerManager};
 use crate::{
-    models::{
-        DesktopConnection, ExecutionRecord, ExecutionStatus, Schedule, ScheduleStatus,
-        ScheduleTarget, TargetLabel,
-    },
+    models::{ExecutionRecord, ExecutionStatus, Schedule, ScheduleStatus, TargetLabel},
     storage::{output_files, Result},
 };
 use chrono::{DateTime, Utc};
@@ -16,7 +13,6 @@ pub struct AppSnapshot {
     executions: Vec<ExecutionSummary>,
     has_more_executions: bool,
     settings: Preferences,
-    desktop_apps: Vec<DesktopConnection>,
     warnings: Vec<String>,
 }
 
@@ -39,12 +35,12 @@ impl From<&Schedule> for ScheduleSummary {
             id: schedule.id.clone(),
             name: schedule.input.name.clone(),
             target: schedule.input.target.label(),
-            working_directory: match &schedule.input.target {
-                ScheduleTarget::Cli {
-                    working_directory, ..
-                } => Some(working_directory.clone()),
-                ScheduleTarget::Desktop { .. } => None,
-            },
+            working_directory: schedule
+                .input
+                .target
+                .cli()
+                .ok()
+                .map(|target| target.working_directory.clone()),
             scheduled_at: schedule.input.scheduled_at,
             status: schedule.status,
         }
@@ -111,7 +107,6 @@ impl SchedulerManager {
                 .collect(),
             has_more_executions: start > 0,
             settings: Preferences::from(&state.settings),
-            desktop_apps: state.settings.desktop_apps.clone(),
             warnings: state.warnings.clone(),
         })
     }

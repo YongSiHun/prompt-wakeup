@@ -51,8 +51,10 @@ impl CliKind {
     }
 }
 
+// Reads saved desktop reservations so recovery can retire them without losing their details.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct DesktopApp {
+pub struct LegacyDesktopTarget {
+    pub id: String,
     pub name: String,
     pub path: String,
     #[serde(default)]
@@ -63,23 +65,17 @@ pub struct DesktopApp {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct DesktopConnection {
-    pub id: String,
-    #[serde(flatten)]
-    pub app: DesktopApp,
+pub struct CliTarget {
+    pub cli: CliKind,
+    pub cli_path: String,
+    pub working_directory: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(untagged)]
 pub enum ScheduleTarget {
-    Desktop {
-        desktop: DesktopConnection,
-    },
-    Cli {
-        cli: CliKind,
-        cli_path: String,
-        working_directory: String,
-    },
+    LegacyDesktop { desktop: LegacyDesktopTarget },
+    Cli(CliTarget),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -90,12 +86,19 @@ pub enum TargetLabel {
 }
 
 impl ScheduleTarget {
+    pub fn cli(&self) -> Result<&CliTarget, &'static str> {
+        match self {
+            Self::Cli(target) => Ok(target),
+            Self::LegacyDesktop { .. } => Err("이 버전에서는 CLI 에이전트만 사용할 수 있습니다."),
+        }
+    }
+
     pub fn label(&self) -> TargetLabel {
         match self {
-            Self::Desktop { desktop } => TargetLabel::Desktop {
-                desktop_name: desktop.app.name.clone(),
+            Self::LegacyDesktop { desktop } => TargetLabel::Desktop {
+                desktop_name: desktop.name.clone(),
             },
-            Self::Cli { cli, .. } => TargetLabel::Cli { cli: *cli },
+            Self::Cli(target) => TargetLabel::Cli { cli: target.cli },
         }
     }
 }
@@ -188,9 +191,7 @@ impl ExecutionRecord {
 #[serde(default)]
 pub struct Settings {
     pub custom_cli_paths: BTreeMap<String, String>,
-    pub desktop_apps: Vec<DesktopConnection>,
     pub default_cli: Option<CliKind>,
-    pub default_desktop_app: Option<String>,
     pub default_directory: String,
     pub theme: String,
     pub retention_days: u32,
@@ -200,9 +201,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             custom_cli_paths: BTreeMap::new(),
-            desktop_apps: Vec::new(),
             default_cli: None,
-            default_desktop_app: None,
             default_directory: dirs::home_dir()
                 .unwrap_or_default()
                 .to_string_lossy()

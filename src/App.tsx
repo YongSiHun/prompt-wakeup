@@ -4,7 +4,8 @@ import { CloseDialog } from "./components/close_dialog";
 import { ExecutionList } from "./features/executions/execution_list";
 import { SchedulePage } from "./features/schedules/schedule_page";
 import { SettingsPanel } from "./features/settings/settings_panel";
-import { GuidePage, StartupGuide } from "./features/guide/guide_page";
+import { GuidePage } from "./features/guide/guide_page";
+import { StartupGuide } from "./features/guide/guide_tour";
 import { useBackend } from "./hooks/use_backend";
 import { useAppStore } from "./stores/app_store";
 

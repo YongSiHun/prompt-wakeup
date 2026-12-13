@@ -10,7 +10,6 @@ import type {
 export function makeSettings(overrides: Partial<Settings> = {}): Settings {
   return {
     default_cli: "codex",
-    default_desktop_app: null,
     default_directory: "C:/작업 폴더",
     theme: "light",
     retention_days: 90,
@@ -30,10 +29,7 @@ export function makeCli(overrides: Partial<CliInfo> = {}): CliInfo {
   };
 }
 // Test: make schedule.
-type CliSchedule = Extract<Schedule, { cli: string }>;
-export function makeSchedule(
-  overrides: Partial<CliSchedule> = {},
-): CliSchedule {
+export function makeSchedule(overrides: Partial<Schedule> = {}): Schedule {
   return {
     id: "job-1",
     name: "예약 테스트",
@@ -86,7 +82,6 @@ export function makeSnapshot(overrides: Partial<Snapshot> = {}): Snapshot {
     settings: makeSettings(),
     schedules: [],
     executions: [],
-    desktop_apps: [],
     ...overrides,
   };
 }

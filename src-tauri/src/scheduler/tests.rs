@@ -194,7 +194,7 @@ fn simultaneous_due_jobs_launch_once_each() {
     let (directory, mut manager) = setup();
     let launches = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let count = launches.clone();
-    Arc::get_mut(&mut manager).unwrap().job_launcher = Arc::new(move |_, _, _, _| {
+    Arc::get_mut(&mut manager).unwrap().job_launcher = Arc::new(move |_| {
         count.fetch_add(1, Ordering::SeqCst);
         Ok(())
     });
@@ -216,60 +216,84 @@ fn simultaneous_due_jobs_launch_once_each() {
     assert_eq!(launches.load(Ordering::SeqCst), 2);
     assert_eq!(manager.snapshot().unwrap().executions.len(), 2);
 }
-#[cfg(any(windows, target_os = "macos"))]
 #[test]
-fn desktop_schedule_keeps_its_target_after_connection_is_removed() {
-    let (directory, mut manager) = setup();
-    Arc::get_mut(&mut manager).unwrap().job_launcher = Arc::new(|_, _, target, manual| {
-        assert!(matches!(target, ScheduleTarget::Desktop { .. }));
-        assert!(manual);
-        Ok(())
-    });
-    let connection = manager
-        .save_desktop_app(None, desktop_fixture(directory.path()))
-        .unwrap();
-    let mut scheduled = input(directory.path());
-    scheduled.target = ScheduleTarget::Desktop {
-        desktop: connection.clone(),
-    };
-    manager.upsert(None, scheduled).unwrap();
-    let id = manager.snapshot().unwrap().schedules[0].id.clone();
+fn update_cancels_desktop_reservations_and_preserves_history() {
+    let (directory, manager) = setup();
+    let repository = manager.repository.clone();
+    let (finished, execution) = store_update_fixture(&repository, directory.path());
+    drop(manager);
 
-    manager.remove_desktop_app(&connection.id).unwrap();
-    let saved = manager.schedule_details(&id).unwrap();
+    let manager = SchedulerManager::open(repository.clone()).unwrap();
+    let state = manager.snapshot().unwrap();
     assert_eq!(
-        saved.input.target.label(),
-        TargetLabel::Desktop {
-            desktop_name: connection.app.name
-        }
+        (state.schedules[0].status, state.schedules[1].status),
+        (ScheduleStatus::Canceled, ScheduleStatus::Pending)
     );
-    manager.action(id, "run").unwrap();
-    assert_eq!(manager.snapshot().unwrap().executions.len(), 1);
+    assert!(state.warnings[0].contains("데스크톱 앱 예약 1개"));
+    assert!(manager.upsert(None, finished.input.clone()).is_err());
+    assert_desktop_history(&manager, &state, finished, execution);
+
+    let reopened = SchedulerManager::open(repository)
+        .unwrap()
+        .snapshot()
+        .unwrap();
+    assert_eq!(
+        (reopened.schedules[0].status, reopened.warnings.len()),
+        (ScheduleStatus::Canceled, 0)
+    );
 }
 
-#[cfg(any(windows, target_os = "macos"))]
-fn desktop_fixture(directory: &std::path::Path) -> DesktopApp {
-    #[cfg(windows)]
-    let path = {
-        let path = directory.join("Fixture.exe");
-        std::fs::write(&path, "").unwrap();
-        path
+fn store_update_fixture(
+    repository: &StorageRepository,
+    directory: &Path,
+) -> (Schedule, ExecutionRecord) {
+    let mut scheduled = input(directory);
+    let cli = Schedule {
+        id: "cli".into(),
+        input: scheduled.clone(),
+        status: ScheduleStatus::Pending,
     };
-    #[cfg(target_os = "macos")]
-    let path = {
-        let path = directory.join("Fixture.app");
-        let contents = path.join("Contents");
-        std::fs::create_dir_all(&contents).unwrap();
-        std::fs::write(contents.join("Info.plist"), "").unwrap();
-        path
+    scheduled.target = serde_json::from_value(serde_json::json!({
+        "desktop": {
+            "id": "desktop-agent",
+            "name": "테스트 앱",
+            "path": "Fixture.exe",
+            "send_shortcut": "Enter"
+        }
+    }))
+    .unwrap();
+    let desktop = Schedule {
+        id: "legacy".into(),
+        input: scheduled,
+        status: ScheduleStatus::Pending,
     };
-    DesktopApp {
-        name: "테스트 앱".into(),
-        path: path.to_str().unwrap().into(),
-        window_title: "".into(),
-        prepare_shortcut: "".into(),
-        send_shortcut: "Enter".into(),
-    }
+    let mut finished = desktop.clone();
+    finished.id = "completed".into();
+    finished.status = ScheduleStatus::Completed;
+    let mut execution = ExecutionRecord::new(&finished);
+    execution.prompt = None;
+    execution.status = ExecutionStatus::InputSent;
+    execution.ended_at = Some(Utc::now());
+
+    repository
+        .save("schedules.json", &[desktop, cli, finished.clone()])
+        .unwrap();
+    repository.save("executions.json", &[&execution]).unwrap();
+    (finished, execution)
+}
+
+fn assert_desktop_history(
+    manager: &SchedulerManager,
+    state: &Snapshot,
+    finished: Schedule,
+    execution: ExecutionRecord,
+) {
+    assert_eq!(state.schedules[2], finished);
+    let SavedPrompt::Schedule(text) = manager.execution_prompt(&execution.id).unwrap() else {
+        panic!("저장된 예약의 요청 내용을 찾을 수 없습니다.");
+    };
+    assert_eq!(text, finished.input.prompt);
+    assert_eq!(state.executions, vec![execution]);
 }
 
 #[test]
@@ -456,7 +480,7 @@ fn worker_startup_can_observe_state_and_cannot_overwrite_completion() {
     let (directory, mut manager) = setup();
     let owner = Arc::new(Mutex::new(std::sync::Weak::<SchedulerManager>::new()));
     let observer = owner.clone();
-    Arc::get_mut(&mut manager).unwrap().job_launcher = Arc::new(move |_, id, _, _| {
+    Arc::get_mut(&mut manager).unwrap().job_launcher = Arc::new(move |id| {
         let manager = observer.lock().unwrap().upgrade().unwrap();
         assert!(
             manager.state.try_lock().is_ok(),

@@ -11,9 +11,6 @@ pub enum SetupPage {
     ClaudeCli,
     GeminiCli,
     GeminiAuth,
-    CodexDesktop,
-    ClaudeDesktop,
-    GeminiDesktop,
     NodeJs,
 }
 
@@ -26,19 +23,8 @@ impl SetupPage {
             Self::GeminiAuth => {
                 "https://geminicli.com/docs/get-started/authentication/#use-gemini-api-key"
             }
-            Self::CodexDesktop => "https://chatgpt.com/download/",
-            Self::ClaudeDesktop => "https://claude.com/download",
-            Self::GeminiDesktop => gemini_download(),
             Self::NodeJs => "https://nodejs.org/en/download",
         }
-    }
-}
-
-fn gemini_download() -> &'static str {
-    if cfg!(target_os = "macos") {
-        "https://gemini.google/mac"
-    } else {
-        "https://gemini.google/desktop/"
     }
 }
 
@@ -49,11 +35,6 @@ pub async fn open_setup_page(page: SetupPage) -> Result<()> {
             .map_err(|error| format!("설치 안내를 브라우저에서 열지 못했습니다. {error}"))
     })
     .await
-}
-
-#[cfg(windows)]
-fn open_page(url: &str) -> Result<()> {
-    crate::desktop_app::open_web_page(url)
 }
 
 #[cfg(not(windows))]
@@ -71,4 +52,57 @@ fn open_page(url: &str) -> Result<()> {
         .status()
         .map_err(crate::storage::err)?;
     crate::security::require(status.success(), "기본 브라우저 설정을 확인하세요.")
+}
+
+#[cfg(windows)]
+use self::windows::open_page;
+
+#[cfg(windows)]
+mod windows {
+    use crate::storage::{err, Result};
+    use ::windows::{
+        core::{w, HSTRING, PCWSTR},
+        Win32::{
+            Foundation::RPC_E_CHANGED_MODE,
+            System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED},
+            UI::Shell::{
+                ShellExecuteExW, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW,
+            },
+        },
+    };
+
+    struct Com(bool);
+
+    impl Com {
+        fn enter() -> Result<Self> {
+            let status = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+            if status == RPC_E_CHANGED_MODE {
+                return Ok(Self(false));
+            }
+            status.ok().map_err(err)?;
+            Ok(Self(true))
+        }
+    }
+
+    impl Drop for Com {
+        fn drop(&mut self) {
+            if self.0 {
+                unsafe { CoUninitialize() };
+            }
+        }
+    }
+
+    pub(super) fn open_page(url: &str) -> Result<()> {
+        let _com = Com::enter()?;
+        let url = HSTRING::from(url);
+        let mut execute = SHELLEXECUTEINFOW {
+            cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
+            fMask: SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI,
+            lpVerb: w!("open"),
+            lpFile: PCWSTR(url.as_ptr()),
+            nShow: 1,
+            ..Default::default()
+        };
+        unsafe { ShellExecuteExW(&mut execute) }.map_err(err)
+    }
 }

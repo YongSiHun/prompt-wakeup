@@ -26,7 +26,7 @@ jobs:
         with:
           components: clippy, rustfmt
           targets: ${{ matrix.target }}
-      - run: yarn install --non-interactive
+      - run: yarn install --frozen-lockfile --non-interactive
       - run: yarn format:check
       - run: cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
       - run: yarn lint

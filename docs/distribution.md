@@ -19,11 +19,10 @@ GitHub Actions에서 **1. Build Windows** 또는 **2. Build macOS → Run workfl
 
 현재 빌드·실행 검증 범위는 [검증 현황](verification.md)을 확인하세요.
 
-## 데스크톱 에이전트
+## 버전 업데이트
 
-- Windows는 시작 메뉴 앱과 직접 선택한 `.exe`를, macOS는 응용 프로그램 폴더와 직접 선택한 `.app`을 지원합니다. Gemini 같은 웹 서비스는 앱으로 설치한 뒤 선택할 수 있습니다. [Chrome에서 웹 앱 설치](https://support.google.com/chrome/answer/9658361?hl=ko)
-- 예약 전 대상 앱에 로그인하고 원하는 대화나 작업 화면을 준비하세요. 예약 시 화면 잠금이 풀려 있어야 합니다. macOS에서는 **시스템 설정 → 개인정보 보호 및 보안 → 손쉬운 사용**에서 PromptWakeup을 허용하세요. [Apple 손쉬운 사용 권한 안내](https://support.apple.com/ko-kr/guide/mac-help/mh43185/mac)
-- 연결의 **입력 설정**에서 앱의 새 대화 단축키와 전송 키를 지정할 수 있습니다. 실행 기록의 **입력 전달**은 대상 앱으로 요청을 보냈다는 상태입니다. 응답은 해당 앱에서 확인합니다.
+- 배포 버전과 시작 가이드의 자동 표시 기준은 프로젝트 루트의 `package.json`에 있는 `version`을 사용합니다. 새 버전을 처음 실행하면 시작 가이드가 표시됩니다.
+- 이전 버전에서 만든 대기 중인 데스크톱 앱 예약은 업데이트 시 취소됩니다. 지난 실행 기록은 계속 확인할 수 있습니다.
 
 ## CLI 탐색과 macOS 권한
 

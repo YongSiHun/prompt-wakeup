@@ -3,21 +3,13 @@ import type {
   Settings,
   CliInfo,
   AgentValue,
-  DesktopConnection,
   ScheduleInput,
 } from "../../types";
 import { localInput, utcFromLocal } from "../../lib/time";
 import { availableClis } from "../ai_clis/cli_service";
-import {
-  defaultAgent,
-  desktopValue,
-  isDesktopValue,
-} from "../desktop_apps/desktop_agents";
-
 export interface ScheduleDraft {
   name: string;
   agent: AgentValue;
-  savedDesktop: DesktopConnection | null;
   cliPath: string;
   directory: string;
   prompt: string;
@@ -30,22 +22,10 @@ export function initialDraft(
   settings: Settings,
 ): ScheduleDraft {
   if (schedule) {
-    const target =
-      "desktop" in schedule
-        ? {
-            agent: desktopValue(schedule.desktop.id),
-            savedDesktop: schedule.desktop,
-            cliPath: "",
-            directory: settings.default_directory,
-          }
-        : {
-            agent: schedule.cli,
-            savedDesktop: null,
-            cliPath: schedule.cli_path,
-            directory: schedule.working_directory,
-          };
     return {
-      ...target,
+      agent: schedule.cli,
+      cliPath: schedule.cli_path,
+      directory: schedule.working_directory,
       name: schedule.name,
       prompt: schedule.prompt,
       time: localInput(new Date(schedule.scheduled_at)),
@@ -53,8 +33,7 @@ export function initialDraft(
   }
   return {
     name: "새 예약 작업",
-    agent: defaultAgent(settings),
-    savedDesktop: null,
+    agent: settings.default_cli ?? "",
     cliPath: "",
     directory: settings.default_directory,
     prompt: "",
@@ -64,7 +43,6 @@ export function initialDraft(
 
 // CLI · 예약에 사용할 실행 파일 경로
 export function selectedCliPath(draft: ScheduleDraft, clis: CliInfo[]): string {
-  if (isDesktopValue(draft.agent)) return "";
   return (
     draft.cliPath ||
     availableClis(clis).find((cli) => cli.kind === draft.agent)
@@ -73,21 +51,12 @@ export function selectedCliPath(draft: ScheduleDraft, clis: CliInfo[]): string {
   );
 }
 
-export function selectedDesktop(
-  draft: ScheduleDraft,
-  apps: DesktopConnection[],
-) {
-  return (
-    draft.savedDesktop ??
-    apps.find((app) => desktopValue(app.id) === draft.agent)
-  );
-}
-
 function cliTarget(draft: ScheduleDraft, clis: CliInfo[]) {
   const cli = draft.agent;
-  if (!cli || isDesktopValue(cli)) throw new Error("AI 에이전트를 선택하세요.");
+  if (!cli) throw new Error("AI 에이전트를 선택하세요.");
   const path = selectedCliPath(draft, clis);
-  if (!path) throw new Error("사용할 AI 에이전트를 연결하세요.");
+  if (!path)
+    throw new Error("설정의 CLI 에이전트에서 사용할 CLI를 연결해 주세요.");
   return { cli, cli_path: path, working_directory: draft.directory };
 }
 
@@ -95,11 +64,10 @@ function cliTarget(draft: ScheduleDraft, clis: CliInfo[]) {
 export function buildInput(
   draft: ScheduleDraft,
   clis: CliInfo[],
-  desktop: DesktopConnection | undefined,
 ): ScheduleInput {
   const name = draft.name.trim();
   if (!name) throw new Error("작업 이름을 입력하세요.");
-  const target = desktop ? { desktop } : cliTarget(draft, clis);
+  const target = cliTarget(draft, clis);
   validatePrompt(draft.prompt);
 
   const time = normalizeTime(draft.time);

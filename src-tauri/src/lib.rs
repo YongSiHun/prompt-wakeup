@@ -1,6 +1,5 @@
 pub mod ai_cli;
 pub mod commands;
-mod desktop_app;
 pub mod execution;
 pub mod models;
 mod runtime;
@@ -33,11 +32,6 @@ pub fn run() {
             commands::clis::open_cli_login,
             commands::clis::check_cli_setup,
             commands::setup::open_setup_page,
-            commands::desktop_apps::installed_desktop_apps,
-            commands::desktop_apps::open_desktop_app,
-            commands::desktop_apps::check_desktop_setup,
-            commands::desktop_apps::save_desktop_app,
-            commands::desktop_apps::remove_desktop_app,
         ])
         .setup(setup)
         .on_window_event(runtime::window_event)

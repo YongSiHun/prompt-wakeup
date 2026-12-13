@@ -2,17 +2,10 @@ import { useState, type FormEvent } from "react";
 import { DirectoryField } from "../../components/directory_field";
 import { useOperation } from "../../hooks/use_operation";
 import { useAppStore } from "../../stores/app_store";
-import type { AgentValue, Settings } from "../../types";
+import type { Settings } from "../../types";
 import { CliCatalog } from "../ai_clis/cli_catalog";
 import { AgentSelect } from "../ai_clis/cli_select";
-import { cliLabels } from "../ai_clis/cli_service";
-import {
-  defaultAgent,
-  isDesktopValue,
-  useDesktopAgents,
-} from "../desktop_apps/desktop_agents";
-import { DesktopCatalog } from "../desktop_apps/desktop_catalog";
-import { QuickSetup } from "../guide/quick_setup";
+import { QuickSetup } from "./quick_setup";
 
 // UI · 기본 환경 설정과 CLI 연결
 export function SettingsPanel() {
@@ -23,22 +16,15 @@ export function SettingsPanel() {
         <QuickSetup />
       </header>
       <SettingsForm />
-      <DesktopCatalog />
       <CliCatalog />
     </section>
   );
-}
-
-function savedDefaultName(settings: Settings) {
-  if (settings.default_desktop_app) return "데스크톱 에이전트";
-  return settings.default_cli ? cliLabels[settings.default_cli] : undefined;
 }
 
 // UI · 변경 사항이 있는 환경 설정 저장
 function SettingsForm() {
   const stored = useAppStore((state) => state.data!.settings);
   const clis = useAppStore((state) => state.clis);
-  const apps = useDesktopAgents();
   const [changes, setChanges] = useState<Partial<Settings>>({});
   const [saved, setSaved] = useState(false);
   const { busy, error, run, clearError } = useOperation();
@@ -52,12 +38,6 @@ function SettingsForm() {
     setSaved(false);
     clearError();
     setChanges((current) => ({ ...current, [key]: value }));
-  }
-
-  function updateAgent(agent: AgentValue) {
-    const desktop = isDesktopValue(agent);
-    update("default_desktop_app", desktop ? agent.slice(4) : null);
-    update("default_cli", desktop ? null : agent || null);
   }
 
   // 설정 · 환경 설정 저장과 상태 표시
@@ -81,11 +61,9 @@ function SettingsForm() {
           <label>
             기본 AI 에이전트
             <AgentSelect
-              apps={apps}
               clis={clis}
-              value={defaultAgent(settings)}
-              savedName={savedDefaultName(settings)}
-              onChange={updateAgent}
+              value={settings.default_cli ?? ""}
+              onChange={(agent) => update("default_cli", agent || null)}
               emptyLabel="선택 안 함"
             />
           </label>
