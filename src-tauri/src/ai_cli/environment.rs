@@ -4,24 +4,42 @@ use std::{
     io::Read,
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
-    sync::OnceLock,
+    sync::{Mutex, PoisonError},
     time::{Duration, Instant},
 };
 
+static PATH: Mutex<Option<OsString>> = Mutex::new(None);
+
 // macOS · Recover the login PATH when launched from Finder
-pub(super) fn path() -> &'static OsString {
-    static PATH: OnceLock<OsString> = OnceLock::new();
-    PATH.get_or_init(|| {
-        let inherited = std::env::var_os("PATH").unwrap_or_default();
-        let login = login_path().unwrap_or_else(|| inherited.clone());
-        merge_paths(&login, &inherited, super::search_directories()).unwrap_or(inherited)
-    })
+pub(super) fn path() -> OsString {
+    PATH.lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get_or_insert_with(|| search_path(login_path()))
+        .clone()
+}
+
+// macOS · Refresh the login PATH before trying to install a CLI
+pub(crate) fn refresh_path() {
+    if let Some(login) = login_path() {
+        let updated = search_path(Some(login));
+        *PATH.lock().unwrap_or_else(PoisonError::into_inner) = Some(updated);
+    }
+}
+
+fn search_path(login: Option<OsString>) -> OsString {
+    let inherited = std::env::var_os("PATH").unwrap_or_default();
+    merge_paths(
+        login.as_deref().unwrap_or_default(),
+        &inherited,
+        super::search_directories(),
+    )
+    .unwrap_or(inherited)
 }
 
 // CLI · Also search beside a manually selected executable for its runtime
 pub(super) fn configure(command: &mut Command, executable: &Path) -> Result<()> {
     let parent = executable.parent().into_iter().map(Path::to_path_buf);
-    let search = std::env::join_paths(parent.chain(std::env::split_paths(path()))).map_err(err)?;
+    let search = std::env::join_paths(parent.chain(std::env::split_paths(&path()))).map_err(err)?;
     command.env("PATH", search);
     Ok(())
 }

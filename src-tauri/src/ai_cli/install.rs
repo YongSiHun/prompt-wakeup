@@ -11,7 +11,7 @@ use std::{
 };
 
 const NPM_REQUIRED: &str =
-    "Node.js(LTS)를 설치한 뒤 PromptWakeup을 다시 시작하세요. 공식 CLI 설치 안내에서 다른 설치 방법도 확인할 수 있습니다.";
+    "npm이 포함된 Node.js LTS를 설치한 뒤 이 화면에서 다시 시도하세요. 공식 CLI 설치 안내에서 다른 설치 방법도 확인할 수 있습니다.";
 
 pub(super) fn install(root: &Path, kind: CliKind) -> Result<CliInfo> {
     let prefix = install_directory(root, kind)?;

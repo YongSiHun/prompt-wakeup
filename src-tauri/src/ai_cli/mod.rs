@@ -9,10 +9,13 @@ use crate::{
     security::{require, SecurityValidator},
     storage::Result,
 };
+#[cfg(target_os = "macos")]
+pub(crate) use environment::refresh_path;
 pub(crate) use install::{lock as lock_installation, prefix as installation_prefix, uninstall};
 pub use login::open_login;
 pub use readiness::CliReadiness;
 use std::{
+    ffi::OsStr,
     path::{Path, PathBuf},
     process::Command,
 };
@@ -28,25 +31,58 @@ pub fn check_setup(kind: CliKind, path: &str, directory: Option<&str>) -> Result
 
 // CLI · 실행 파일 경로 탐색
 pub fn find(name: &str) -> Option<String> {
-    find_in_path(name)
-        .ok()
+    #[cfg(target_os = "macos")]
+    let path = environment::path();
+    #[cfg(not(target_os = "macos"))]
+    let path = std::env::var_os("PATH").unwrap_or_default();
+
+    let found = find_in_path(name, &path);
+    #[cfg(windows)]
+    let found = found.or_else(|| find_in_path(name, &windows_user_path()?));
+
+    found
         .or_else(|| fallback_path(name))
         .map(|path| path.to_string_lossy().into_owned())
 }
 // CLI · 절대 PATH에서 실행 파일 탐색
-fn find_in_path(name: &str) -> std::result::Result<PathBuf, which::Error> {
-    #[cfg(target_os = "macos")]
-    let path = environment::path().clone();
-    #[cfg(not(target_os = "macos"))]
-    let path = std::env::var_os("PATH").unwrap_or_default();
-
+fn find_in_path(name: &str, path: &OsStr) -> Option<PathBuf> {
     // 상대 PATH 항목을 제외해 실행 위치에 따라 검색 대상이 바뀌는 일을 막는다.
     let absolute =
-        std::env::join_paths(std::env::split_paths(&path).filter(|entry| entry.is_absolute()))
-            .map_err(|_| which::Error::CannotFindBinaryPath)?;
-    which::which_in_global(name, Some(absolute))?
-        .next()
-        .ok_or(which::Error::CannotFindBinaryPath)
+        std::env::join_paths(std::env::split_paths(path).filter(|entry| entry.is_absolute()))
+            .ok()?;
+    which::which_in_global(name, Some(absolute)).ok()?.next()
+}
+#[cfg(windows)]
+// OS · 현재 사용자 PATH 조회
+fn windows_user_path() -> Option<std::ffi::OsString> {
+    use std::os::windows::ffi::OsStringExt;
+    use windows::{
+        core::{w, Owned},
+        Win32::{
+            Foundation::HANDLE,
+            Security::{TOKEN_DUPLICATE, TOKEN_IMPERSONATE, TOKEN_QUERY},
+            System::{
+                Environment::ExpandEnvironmentStringsForUserW,
+                Threading::{GetCurrentProcess, OpenProcessToken},
+            },
+        },
+    };
+
+    let mut token = HANDLE::default();
+    let mut path = vec![0; 32_768];
+    // The Windows APIs initialize the handle and write at most the supplied buffer length.
+    unsafe {
+        OpenProcessToken(
+            GetCurrentProcess(),
+            TOKEN_QUERY | TOKEN_DUPLICATE | TOKEN_IMPERSONATE,
+            &mut token,
+        )
+        .ok()?;
+        let token = Owned::new(token);
+        ExpandEnvironmentStringsForUserW(Some(*token), w!("%PATH%"), &mut path).ok()?;
+    }
+    let end = path.iter().position(|&unit| unit == 0)?;
+    Some(std::ffi::OsString::from_wide(&path[..end]))
 }
 // CLI · 플랫폼별 설치 위치 탐색
 fn fallback_path(name: &str) -> Option<PathBuf> {

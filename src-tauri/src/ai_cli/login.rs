@@ -41,7 +41,8 @@ fn open_terminal(path: &str, args: &[&str]) -> Result<()> {
     use crate::storage::err;
     use std::{fs, io::Write, os::unix::fs::PermissionsExt, process::Command};
 
-    let search_path = super::environment::path().to_string_lossy();
+    let search_path = super::environment::path();
+    let search_path = search_path.to_string_lossy();
     let mut script = tempfile::Builder::new()
         .prefix("prompt-wakeup-login-")
         .suffix(".command")

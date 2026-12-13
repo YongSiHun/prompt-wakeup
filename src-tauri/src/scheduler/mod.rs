@@ -152,6 +152,8 @@ impl SchedulerManager {
     pub fn install_cli(&self, kind: CliKind, make_default: bool) -> Result<CliInfo> {
         let root = &self.repository.root;
         let _operation = ai_cli::lock_installation(root, kind)?;
+        #[cfg(target_os = "macos")]
+        ai_cli::refresh_path();
         let mut settings = self.current_settings()?;
         settings.disconnected_clis.remove(&kind);
         let mut existing = ai_cli::detect_one(kind, &settings);
