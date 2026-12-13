@@ -88,6 +88,7 @@ function SettingsForm() {
         </div>
         <DirectoryField
           label="기본 작업 폴더"
+          hint="새 예약을 만들 때 이 폴더가 자동으로 입력됩니다."
           value={settings.default_directory}
           onChange={(path) => update("default_directory", path)}
         />

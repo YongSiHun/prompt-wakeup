@@ -715,8 +715,16 @@ textarea {
   grid-template-columns: minmax(0, 1fr) auto;
 }
 
-.path-field > label {
+.path-field-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
   margin-bottom: 4px;
+}
+
+.path-field-heading .hint {
+  font-size: 0.85rem;
 }
 
 .field-path {

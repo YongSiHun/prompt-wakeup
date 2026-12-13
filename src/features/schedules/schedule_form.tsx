@@ -97,6 +97,7 @@ export function ScheduleForm({
           )}
           <DirectoryField
             label="작업 폴더"
+            hint="AI가 이 폴더에서 작업을 시작합니다. 필요한 파일이 있는 폴더를 고르세요."
             required
             value={draft.directory}
             onChange={(path) => update("directory", path)}
