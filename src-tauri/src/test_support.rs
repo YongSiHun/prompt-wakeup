@@ -16,12 +16,20 @@ pub(crate) fn input(directory: &Path) -> ScheduleInput {
     ScheduleInput {
         name: "한글 예약".into(),
         target: ScheduleTarget::Cli(CliTarget {
-            cli: CliKind::Codex.into(),
-            cli_options: None,
-            cli_path: cli.to_string_lossy().into(),
+            agent: ScheduleAgent {
+                cli: CliKind::Codex.into(),
+                cli_options: None,
+                role: None,
+                nickname: String::new(),
+                cli_path: cli.to_string_lossy().into(),
+            },
             working_directory: directory.to_string_lossy().into(),
+            additional_directories: Vec::new(),
+            approve_edits: false,
+            trust_gemini_workspace: false,
         }),
         prompt: "한글 ' \" & $(touch bad) \n다음 줄 %PATH%".into(),
+        participants: Vec::new(),
         scheduled_at: time,
         timezone: "Asia/Seoul".into(),
         local_time: local_time(time),
@@ -43,10 +51,10 @@ fn version_fixture() -> &'static str {
 }
 #[cfg(unix)]
 // 테스트 · make executable
-fn make_executable(path: &std::path::Path) {
+pub(crate) fn make_executable(path: &std::path::Path) {
     use std::os::unix::fs::PermissionsExt;
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700)).unwrap();
 }
 #[cfg(not(unix))]
 // 테스트 · make executable
-fn make_executable(_: &std::path::Path) {}
+pub(crate) fn make_executable(_: &std::path::Path) {}

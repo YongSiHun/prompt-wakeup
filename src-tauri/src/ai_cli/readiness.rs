@@ -184,7 +184,7 @@ mod tests {
         let input = crate::test_support::input(directory.path());
         let target = input.target.cli().unwrap();
 
-        let readiness = check(CliKind::Codex, &target.cli_path, workspace.to_str()).unwrap();
+        let readiness = check(CliKind::Codex, &target.agent.cli_path, workspace.to_str()).unwrap();
 
         assert!(readiness.directory_issue.is_none());
     }

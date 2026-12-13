@@ -1,16 +1,13 @@
 import { useId, useState, type FormEvent } from "react";
-import { DirectoryField } from "../../components/directory_field";
 import { Modal, ModalCancelButton } from "../../components/modal";
 import { useOperation } from "../../hooks/use_operation";
 import { useAppStore } from "../../stores/app_store";
-import { isCliKind, type Schedule, type ScheduleInput } from "../../types";
-import { CliReadiness } from "../ai_clis/cli_readiness";
-import { AgentSelect } from "../ai_clis/cli_select";
-import { availableClis } from "../ai_clis/cli_service";
+import type { Schedule, ScheduleInput } from "../../types";
+import { ScheduleAgentsField } from "./schedule_agents_field";
+import { ScheduleDirectoriesField } from "./schedule_directories_field";
 import {
   buildInput,
   initialDraft,
-  selectedCliPath,
   ScheduleInputError,
   type ScheduleDraft,
 } from "./schedule_draft";
@@ -32,54 +29,18 @@ export function ScheduleForm({
   );
   const [draft, setDraft] = useState(initial);
   const [inputError, setInputError] = useState<ScheduleInputError | null>(null);
-  const errorId = useId();
-  const cliPath = selectedCliPath(draft, clis);
-  const cli = draft.agent;
-  const needsConnection =
-    !scanning && !cliPath && availableClis(clis).length === 0;
-  const dirty = (Object.keys(initial) as (keyof ScheduleDraft)[]).some(
-    (key) => initial[key] !== draft[key],
-  );
+  const feedback = useFieldFeedback(inputError);
+  const dirty = JSON.stringify(initial) !== JSON.stringify(draft);
 
-  // 입력 · 예약 초안 필드 갱신
   function update<K extends keyof ScheduleDraft>(
-    key: K,
+    field: K,
     value: ScheduleDraft[K],
   ) {
     clearError();
-    setInputError((previous) => (previous?.field === key ? null : previous));
-    setDraft((current) => ({
-      ...current,
-      cliPath: key === "agent" ? "" : current.cliPath,
-      [key]: value,
-    }));
+    setInputError(null);
+    setDraft((current) => ({ ...current, [field]: value }));
   }
 
-  function fieldMessage(field: ScheduleInputError["field"]) {
-    return inputError?.field === field ? inputError.message : undefined;
-  }
-
-  function fieldAttributes(field: ScheduleInputError["field"]) {
-    const invalid = inputError?.field === field;
-    return {
-      name: field,
-      "aria-invalid": invalid || undefined,
-      "aria-describedby": invalid ? errorId + "-" + field : undefined,
-    };
-  }
-
-  function fieldAlert(field: ScheduleInputError["field"]) {
-    const message = fieldMessage(field);
-    return (
-      message && (
-        <p id={errorId + "-" + field} className="field-error" role="alert">
-          {message}
-        </p>
-      )
-    );
-  }
-
-  // 작업 · 예약 입력 검증 및 저장
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     clearError();
@@ -118,79 +79,53 @@ export function ScheduleForm({
             <label>
               작업 이름
               <input
-                {...fieldAttributes("name")}
+                {...feedback.attributes("name")}
                 placeholder="새 예약 작업"
                 value={draft.name}
                 data-autofocus
                 onChange={(event) => update("name", event.target.value)}
               />
             </label>
-            {fieldAlert("name")}
+            {feedback.alert("name")}
           </div>
-          <div className="setup-options">
-            <label>
-              AI 에이전트
-              <AgentSelect
-                {...fieldAttributes("agent")}
-                required
-                clis={clis}
-                value={cliPath ? cli : ""}
-                emptyLabel={scanning ? "설치된 CLI 찾는 중…" : undefined}
-                onChange={(agent) => update("agent", agent)}
-              />
-            </label>
-            {fieldAlert("agent")}
-            {needsConnection && !fieldMessage("agent") && (
-              <p className="hint">
-                설정의 CLI 에이전트에서 사용할 CLI를 연결해 주세요.
-              </p>
-            )}
-            {cli && cliPath && (
-              <>
-                <p className="hint field-path" title={cliPath}>
-                  CLI 실행 파일 <code>{cliPath}</code>
-                </p>
-                {isCliKind(cli) && (
-                  <CliReadiness
-                    key={cli + ":" + cliPath}
-                    kind={cli}
-                    path={cliPath}
-                    compact
-                  />
-                )}
-              </>
-            )}
+          <div>
+            <ScheduleAgentsField
+              {...feedback.attributes("agents")}
+              agents={draft.agents}
+              clis={clis}
+              scanning={scanning}
+              onChange={(agents) => update("agents", agents)}
+            />
+            {feedback.alert("agents")}
           </div>
-          <DirectoryField
-            label="작업 폴더"
-            hint="AI가 이 폴더에서 작업을 시작합니다."
-            name="directory"
-            required
-            validationError={fieldMessage("directory")}
-            value={draft.directory}
-            onChange={(path) => update("directory", path)}
+          <ScheduleDirectoriesField
+            directory={draft.directory}
+            additional={draft.additionalDirectories}
+            error={feedback.message("directory")}
+            onDirectory={(directory) => update("directory", directory)}
+            onAdditional={(paths) => update("additionalDirectories", paths)}
           />
-
+          <WorkspacePermissions draft={draft} onChange={update} />
           <div>
             <label>
               요청 내용
               <textarea
-                {...fieldAttributes("prompt")}
+                {...feedback.attributes("prompt")}
                 required
                 rows={5}
                 value={draft.prompt}
                 onChange={(event) => update("prompt", event.target.value)}
-                placeholder="AI에게 맡길 일을 적으세요."
+                placeholder="AI에게 맡길 일과 각 에이전트가 맡을 작업을 적으세요."
               />
             </label>
-            {fieldAlert("prompt")}
+            {feedback.alert("prompt")}
           </div>
           <ScheduleTimeField
-            {...fieldAttributes("time")}
+            {...feedback.attributes("time")}
             value={draft.time}
             onChange={(time) => update("time", time)}
           />
-          {fieldAlert("time")}
+          {feedback.alert("time")}
           <p className="hint">
             예약 시간에 기기와 PromptWakeup이 켜져 있어야 실행됩니다.
           </p>
@@ -216,6 +151,78 @@ export function ScheduleForm({
   );
 }
 
+function WorkspacePermissions({
+  draft,
+  onChange,
+}: {
+  draft: ScheduleDraft;
+  onChange: (
+    field: "approveEdits" | "trustGeminiWorkspace",
+    checked: boolean,
+  ) => void;
+}) {
+  const gemini = draft.agents.some((agent) => agent.cli === "gemini");
+  const claude = draft.agents.some((agent) => agent.cli === "claude");
+  if (!gemini && !claude) return null;
+  return (
+    <div className="schedule-permissions">
+      <label className="schedule-checkbox">
+        <input
+          type="checkbox"
+          checked={draft.approveEdits}
+          onChange={(event) => onChange("approveEdits", event.target.checked)}
+        />
+        {gemini && claude
+          ? "Claude와 Gemini 파일 편집 자동 승인"
+          : "파일 편집 자동 승인"}
+      </label>
+      {gemini && (
+        <label className="schedule-checkbox">
+          <input
+            type="checkbox"
+            checked={draft.trustGeminiWorkspace}
+            onChange={(event) =>
+              onChange("trustGeminiWorkspace", event.target.checked)
+            }
+          />
+          Gemini 실행 중 기본 작업 폴더 신뢰
+        </label>
+      )}
+    </div>
+  );
+}
+
+function useFieldFeedback(error: ScheduleInputError | null) {
+  const id = useId();
+  type Field = ScheduleInputError["field"];
+
+  function message(field: Field) {
+    return error?.field === field ? error.message : undefined;
+  }
+
+  function attributes(field: Field) {
+    const invalid = error?.field === field;
+    return {
+      name: field,
+      "aria-invalid": invalid || undefined,
+      "aria-describedby": invalid ? id + "-" + field : undefined,
+    };
+  }
+
+  function alert(field: Field) {
+    const text = message(field);
+    return (
+      text && (
+        <p id={id + "-" + field} className="field-error" role="alert">
+          {text}
+        </p>
+      )
+    );
+  }
+
+  return { message, attributes, alert };
+}
+
 function focusInvalidField(
   form: HTMLFormElement,
   field: ScheduleInputError["field"],
@@ -223,8 +230,8 @@ function focusInvalidField(
   const control = form.elements.namedItem(field);
   if (control instanceof HTMLFieldSetElement) {
     const input =
-      control.querySelector<HTMLInputElement>("input:invalid") ??
-      control.querySelector<HTMLInputElement>("input");
+      control.querySelector<HTMLElement>("input:invalid") ??
+      control.querySelector<HTMLElement>("select, input, button");
     input?.focus();
   } else if (control instanceof HTMLElement) {
     control.focus();

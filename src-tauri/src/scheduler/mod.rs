@@ -7,7 +7,7 @@ use crate::{
     ai_cli,
     execution::{launcher, ExecutionService},
     models::*,
-    security::require,
+    security::{require, SecurityValidator},
     storage::{Result, StorageRepository},
 };
 use chrono::{DateTime, Utc};
@@ -85,26 +85,17 @@ impl SchedulerManager {
     }
     // 상태 · ID별 예약 저장
     pub fn upsert(&self, id: Option<String>, mut input: ScheduleInput) -> Result<()> {
-        let ScheduleTarget::Cli(target) = &mut input.target else {
-            return Err("이 버전에서는 CLI 에이전트만 사용할 수 있습니다.".into());
-        };
-        target.cli_options = None;
-        if let AgentId::Custom(custom_id) = target.cli {
-            let cli = self
-                .lock()?
-                .settings
-                .custom_clis
-                .get(&custom_id)
-                .cloned()
-                .ok_or("설정에서 이 AI 에이전트를 다시 연결해 주세요.")?;
-            target.cli_path = cli.executable_path;
-            target.cli_options = Some(cli.options);
+        let settings = self.current_settings()?;
+        let single_agent = input.participants.is_empty();
+        for target in input.agents_mut()? {
+            prepare_agent(&settings, target, single_agent)?;
         }
         ScheduleService::validate(&input)?;
         self.edit_state(|state| {
-            let target = input.target.cli()?;
-            require_cli_connection(&state.settings, target)?;
-            ai_cli::validate_target(target)?;
+            for agent in input.agents()? {
+                require_cli_connection(&state.settings, agent)?;
+            }
+            SecurityValidator::input(&input, false)?;
             ScheduleService::upsert(state, id, input)
         })
     }
@@ -355,6 +346,10 @@ impl SchedulerManager {
         let mut next = guard.clone();
         next.schedules[index].status = ScheduleStatus::Launching;
         next.schedules[index].input.target = selected.input.target.clone();
+        next.schedules[index]
+            .input
+            .participants
+            .clone_from(&selected.input.participants);
         let execution = ExecutionRecord::new(selected);
         let execution_id = execution.id.clone();
         next.executions.push(execution);
@@ -456,9 +451,16 @@ fn prepare_retry(
         !schedule.status.is_running(),
         "이미 실행 중인 작업입니다. 실행이 끝난 뒤 다시 시도하세요.",
     )?;
-    let ScheduleTarget::Cli(target) = &mut schedule.input.target else {
-        return Err("CLI 에이전트만 다시 실행할 수 있습니다.".into());
-    };
+    for target in schedule.input.agents_mut()? {
+        refresh_retry_target(settings, target)?;
+    }
+    if let Some(prompt) = &execution.prompt {
+        schedule.input.prompt = prompt.clone();
+    }
+    Ok(())
+}
+
+fn refresh_retry_target(settings: &Settings, target: &mut ScheduleAgent) -> Result<()> {
     require(
         settings.cli_enabled(target.cli),
         "설정에서 이 AI 에이전트를 다시 연결해 주세요.",
@@ -468,23 +470,43 @@ fn prepare_retry(
             if let Some(path) = settings.custom_cli_paths.get(kind.name()) {
                 target.cli_path.clone_from(path);
             }
+            Ok(())
         }
-        AgentId::Custom(id) => {
-            let cli = settings
-                .custom_clis
-                .get(&id)
-                .ok_or("에이전트 연결을 찾을 수 없습니다.")?;
-            target.cli_path.clone_from(&cli.executable_path);
-            target.cli_options = Some(cli.options.clone());
-        }
+        AgentId::Custom(id) => bind_custom_target(settings, target, id),
     }
-    if let Some(prompt) = &execution.prompt {
-        schedule.input.prompt = prompt.clone();
+}
+
+fn prepare_agent(
+    settings: &Settings,
+    target: &mut ScheduleAgent,
+    single_agent: bool,
+) -> Result<()> {
+    target.nickname = target.nickname.trim().into();
+    target.cli_options = None;
+    if single_agent && target.role.is_some() {
+        target.role = Some(AgentRole::Worker);
+    }
+    if let AgentId::Custom(id) = target.cli {
+        bind_custom_target(settings, target, id)?;
     }
     Ok(())
 }
 
-fn require_cli_connection(settings: &Settings, target: &CliTarget) -> Result<()> {
+fn bind_custom_target(
+    settings: &Settings,
+    target: &mut ScheduleAgent,
+    id: uuid::Uuid,
+) -> Result<()> {
+    let cli = settings
+        .custom_clis
+        .get(&id)
+        .ok_or("설정에서 이 AI 에이전트를 다시 연결해 주세요.")?;
+    target.cli_path.clone_from(&cli.executable_path);
+    target.cli_options = Some(cli.options.clone());
+    Ok(())
+}
+
+fn require_cli_connection(settings: &Settings, target: &ScheduleAgent) -> Result<()> {
     require(
         settings.cli_enabled(target.cli),
         "설정에서 이 AI 에이전트를 다시 연결해 주세요.",
@@ -507,9 +529,11 @@ fn require_unused_cli(schedules: &[Schedule], agent: AgentId, prefix: Option<&Pa
         .iter()
         .filter(|schedule| schedule.status == ScheduleStatus::Pending)
         .any(|schedule| {
-            schedule.input.target.cli().is_ok_and(|target| {
-                target.cli == agent
-                    || prefix.is_some_and(|path| is_inside_installation(&target.cli_path, path))
+            schedule.input.agents().is_ok_and(|mut agents| {
+                agents.any(|target| {
+                    target.cli == agent
+                        || prefix.is_some_and(|path| is_inside_installation(&target.cli_path, path))
+                })
             })
         });
     require(
@@ -520,8 +544,10 @@ fn require_unused_cli(schedules: &[Schedule], agent: AgentId, prefix: Option<&Pa
         .iter()
         .filter(|schedule| schedule.status.is_running())
         .any(|schedule| {
-            schedule.input.target.cli().is_ok_and(|target| {
-                prefix.is_some_and(|path| is_inside_installation(&target.cli_path, path))
+            schedule.input.agents().is_ok_and(|mut agents| {
+                agents.any(|target| {
+                    prefix.is_some_and(|path| is_inside_installation(&target.cli_path, path))
+                })
             })
         });
     require(

@@ -5,7 +5,7 @@ import { useNow } from "../../hooks/use_now";
 import { formatTime, remaining } from "../../lib/time";
 import { useAppStore } from "../../stores/app_store";
 import type { ScheduleSummary } from "../../types";
-import { agentName } from "../ai_clis/cli_service";
+import { agentGroupName } from "../ai_clis/cli_service";
 
 type CardProps = {
   schedule: ScheduleSummary;
@@ -17,6 +17,7 @@ export const ScheduleCard = memo(function ScheduleCard({
   schedule,
   onEdit,
 }: CardProps) {
+  const agents = agentGroupName(schedule);
   return (
     <article className="schedule-card">
       <div className="item-title">
@@ -24,7 +25,9 @@ export const ScheduleCard = memo(function ScheduleCard({
         <StatusBadge status={schedule.status} />
       </div>
       <div className="schedule-meta">
-        <span className="cli-tag">{agentName(schedule)}</span>
+        <span className="cli-tag" title={agents}>
+          {agents}
+        </span>
         {"working_directory" in schedule && (
           <code title={schedule.working_directory}>
             {schedule.working_directory}

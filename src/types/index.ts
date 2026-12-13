@@ -43,32 +43,44 @@ export interface CliInfo {
   validation_error: string | null;
 }
 export type AgentValue = AgentId | "";
-type CliTarget = {
+export const MAX_SCHEDULE_AGENTS = 30;
+
+export type AgentRole = "orchestrator" | "worker";
+
+export type ScheduleAgent = {
   cli: AgentId;
   cli_path: string;
-  working_directory: string;
+  role?: AgentRole;
+  nickname?: string;
 };
 // 실행 기록과 취소된 예약은 업데이트 이전의 에이전트 이름도 표시합니다.
 export type TargetLabel =
-  | { cli: AgentId; cli_name?: string }
+  | { cli: AgentId; cli_name?: string; nickname?: string }
   | { desktop_name: string };
+
+export type AgentGroup = TargetLabel & { participants?: TargetLabel[] };
 
 interface ScheduleFields {
   name: string;
   prompt: string;
+  working_directory: string;
+  additional_directories?: string[];
+  approve_edits?: boolean;
+  trust_gemini_workspace?: boolean;
+  participants?: ScheduleAgent[];
   scheduled_at: string;
   timezone: string;
   local_time: string;
 }
-export type ScheduleInput = ScheduleFields & CliTarget;
+export type ScheduleInput = ScheduleFields & ScheduleAgent;
 export type Schedule = ScheduleInput & { id: string; status: Status };
 export type ScheduleSummary = Pick<
   Schedule,
   "id" | "name" | "scheduled_at" | "status"
 > &
-  TargetLabel & { working_directory?: string };
+  AgentGroup & { working_directory?: string };
 
-export type ExecutionRecord = TargetLabel & {
+export type ExecutionRecord = AgentGroup & {
   id: string;
   name: string;
   started_at: string;

@@ -1,6 +1,8 @@
 use super::{settings_service::Preferences, SchedulerManager};
 use crate::{
-    models::{ExecutionRecord, ExecutionStatus, Schedule, ScheduleStatus, TargetLabel},
+    models::{
+        ExecutionRecord, ExecutionStatus, Schedule, ScheduleAgent, ScheduleStatus, TargetLabel,
+    },
     storage::{output_files, Result},
 };
 use chrono::{DateTime, Utc};
@@ -24,6 +26,8 @@ struct ScheduleSummary {
     target: TargetLabel,
     #[serde(skip_serializing_if = "Option::is_none")]
     working_directory: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    participants: Vec<TargetLabel>,
     scheduled_at: DateTime<Utc>,
     status: ScheduleStatus,
 }
@@ -41,6 +45,12 @@ impl From<&Schedule> for ScheduleSummary {
                 .cli()
                 .ok()
                 .map(|target| target.working_directory.clone()),
+            participants: schedule
+                .input
+                .participants
+                .iter()
+                .map(ScheduleAgent::label)
+                .collect(),
             scheduled_at: schedule.input.scheduled_at,
             status: schedule.status,
         }
@@ -53,6 +63,8 @@ struct ExecutionSummary {
     name: String,
     #[serde(flatten)]
     target: TargetLabel,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    participants: Vec<TargetLabel>,
     started_at: DateTime<Utc>,
     ended_at: Option<DateTime<Utc>>,
     status: ExecutionStatus,
@@ -68,6 +80,7 @@ impl ExecutionSummary {
             id: execution.id.clone(),
             name: execution.name.clone(),
             target: execution.target.clone(),
+            participants: execution.participants.clone(),
             started_at: execution.started_at,
             ended_at: execution.ended_at,
             status: execution.status,

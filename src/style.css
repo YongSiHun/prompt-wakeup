@@ -462,6 +462,14 @@ button.icon-button {
   min-width: 0;
 }
 
+.schedule-meta .cli-tag {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .schedule-meta code,
 .field-path,
 .agent-info code {
@@ -658,6 +666,98 @@ html:has(dialog[open]) {
 .form-fields {
   display: grid;
   gap: 12px;
+}
+
+.field-label-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.field-label {
+  font-size: 0.9rem;
+  font-weight: 650;
+}
+
+.schedule-agents,
+.schedule-directories,
+.schedule-permissions {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.schedule-agent {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.schedule-agent-heading,
+.schedule-checkbox,
+.schedule-directories li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.schedule-agent-heading,
+.schedule-directories li {
+  justify-content: space-between;
+}
+
+.schedule-checkbox input {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--action);
+}
+
+.schedule-role-add {
+  width: 32px;
+  min-height: 32px;
+  padding: 0;
+  color: var(--accent);
+  font-size: 1.15rem;
+}
+
+.schedule-role {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px;
+}
+
+.schedule-role select {
+  width: 100%;
+  text-overflow: ellipsis;
+}
+
+.schedule-directories ul {
+  display: grid;
+  gap: 5px;
+  padding: 0;
+  list-style: none;
+}
+
+.schedule-directories li {
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.schedule-directories code {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.schedule-directories button {
+  justify-self: start;
 }
 
 label,
@@ -1333,6 +1433,14 @@ button.help-trigger[aria-expanded="true"] {
   .execution-heading,
   .execution-details {
     padding-inline: 12px;
+  }
+
+  .schedule-role {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .schedule-role > label:first-child {
+    grid-column: 1 / -1;
   }
 
   .field-grid,

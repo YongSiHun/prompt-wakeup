@@ -28,7 +28,7 @@ function buttonText(children: GuidedButtonProps["children"]) {
   return typeof children === "string" ? children : "이 버튼";
 }
 
-function HelpTip({ label, text }: { label: string; text: string }) {
+export function HelpTip({ label, text }: { label: string; text: string }) {
   const id = useId();
   const anchor = useRef<HTMLButtonElement>(null);
   const [position, setPosition] = useState<BubblePosition | null>(null);

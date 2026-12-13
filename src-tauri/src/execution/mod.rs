@@ -1,8 +1,10 @@
 pub mod launcher;
+mod orchestration;
 mod process;
 pub mod process_probe;
 mod ticket;
 use crate::{
+    ai_cli::LaunchMode,
     models::*,
     security::{require, SecurityValidator},
     storage::{atomic, err, Result, StorageRepository},
@@ -10,7 +12,8 @@ use crate::{
 use chrono::Utc;
 use std::{
     fs::{File, OpenOptions},
-    io::Write,
+    io::{Read, Write},
+    path::Path,
 };
 
 pub struct ExecutionService;
@@ -50,19 +53,19 @@ fn capture_job(repository: &StorageRepository, id: &str, input: &ScheduleInput) 
     let output = repository.run_path(id, "output").and_then(|path| {
         OpenOptions::new()
             .create_new(true)
-            .write(true)
+            .append(true)
             .open(path)
             .map_err(err)
     });
     match output {
-        Ok(file) => capture_output(&file, id, input),
+        Ok(file) => capture_output(&file, id, input, &repository.root),
         Err(error) => execution_result(id, Err(format!("결과 파일을 만들 수 없습니다. {error}"))),
     }
 }
 
 // I/O · 종료 정보 기록과 출력 동기화
-fn capture_output(output: &File, id: &str, input: &ScheduleInput) -> RunResult {
-    let mut result = execution_result(id, execute(input, output));
+fn capture_output(output: &File, id: &str, input: &ScheduleInput, scratch: &Path) -> RunResult {
+    let mut result = execution_result(id, execute(input, output, scratch));
     let status = result.error.as_deref().unwrap_or("정상 종료");
     if let Err(error) =
         writeln!(&*output, "\nPromptWakeup · {status}").and_then(|_| output.sync_all())
@@ -72,10 +75,30 @@ fn capture_output(output: &File, id: &str, input: &ScheduleInput) -> RunResult {
     result
 }
 
-fn execute(input: &ScheduleInput, output: &File) -> Result<Option<i32>> {
-    let target = SecurityValidator::input(input, false)?;
-    let plan = crate::ai_cli::plan(target);
-    process::execute(plan, &input.prompt, output)
+fn execute(input: &ScheduleInput, output: &File, scratch: &Path) -> Result<Option<i32>> {
+    SecurityValidator::input(input, false)?;
+    if !input.participants.is_empty() {
+        return orchestration::execute(input, output, scratch);
+    }
+    let target = input.target.cli()?;
+    let workspace = workspace_context(target)?;
+    process::execute(
+        target,
+        LaunchMode::Task,
+        workspace.as_bytes().chain(input.prompt.as_bytes()),
+        output,
+        None,
+    )
+}
+
+fn workspace_context(target: &CliTarget) -> Result<String> {
+    if target.additional_directories.is_empty() {
+        return Ok(String::new());
+    }
+    let folders = serde_json::to_string(&target.additional_directories).map_err(err)?;
+    Ok(format!(
+        "Additional working directories for this task: {folders}\n\n"
+    ))
 }
 
 // 변환 · 실행 결과 기록

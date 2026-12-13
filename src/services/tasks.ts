@@ -89,5 +89,6 @@ export const tasks = {
   closeApp: (action: "tray" | "quit") =>
     desktop.request<void>("close_app", { action }),
   chooseDirectory: desktop.chooseDirectory,
+  chooseDirectories: desktop.chooseDirectories,
   chooseExecutable: desktop.chooseExecutable,
 };

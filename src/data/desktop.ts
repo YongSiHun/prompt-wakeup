@@ -8,6 +8,8 @@ export const desktop = {
   // OS · 폴더 선택 창 열기
   chooseDirectory: () =>
     open({ directory: true, multiple: false, title: "작업 폴더 선택" }),
+  chooseDirectories: () =>
+    open({ directory: true, multiple: true, title: "추가 작업 폴더 선택" }),
   // OS · 실행 파일 선택 창 열기
   chooseExecutable: (title: string) =>
     open({ directory: false, multiple: false, title }),

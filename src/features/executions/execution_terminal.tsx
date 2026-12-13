@@ -4,7 +4,7 @@ import { StatusBadge } from "../../components/status_badge";
 import { formatTime } from "../../lib/time";
 import { useAppStore } from "../../stores/app_store";
 import type { ExecutionRecord } from "../../types";
-import { agentName } from "../ai_clis/cli_service";
+import { agentGroupName } from "../ai_clis/cli_service";
 import { ExecutionFile } from "./execution_file";
 import { ExecutionPrompt } from "./execution_prompt";
 import { useExecutionOutput } from "./use_execution_output";
@@ -15,7 +15,10 @@ const geminiWarnings = new Set([
 ]);
 
 function displayedOutput(record: ExecutionRecord, output: string | null) {
-  if (!output || !("cli" in record) || record.cli !== "gemini") return output;
+  const hasGemini = [record, ...(record.participants ?? [])].some(
+    (agent) => "cli" in agent && agent.cli === "gemini",
+  );
+  if (!output || !hasGemini) return output;
   return output
     .split(/\r?\n/)
     .filter((line) => !geminiWarnings.has(line.trim()))
@@ -46,7 +49,7 @@ export const ExecutionTerminal = memo(function ExecutionTerminal({
             <StatusBadge status={status} />
           </div>
           <p className="hint">
-            {agentName(record)} ·{" "}
+            {agentGroupName(record)} ·{" "}
             <time dateTime={record.started_at}>
               {formatTime(record.started_at)}
             </time>
@@ -186,7 +189,11 @@ function RetryExecutionButton({ record }: { record: ExecutionRecord }) {
       dialogTitle="이 작업을 다시 실행할까요?"
       ariaLabel={record.name + " 다시 실행"}
       name={record.name}
-      description="저장된 요청으로 작업을 지금 실행합니다."
+      description={
+        record.participants?.length
+          ? "저장된 요청으로 새 작업 계획을 만들고 실행합니다."
+          : "저장된 요청으로 작업을 지금 실행합니다."
+      }
       destructive={false}
       onConfirm={() => useAppStore.getState().retryExecution(record.id)}
     />

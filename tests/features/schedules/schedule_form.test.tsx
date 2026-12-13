@@ -4,9 +4,11 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
+import { open } from "@tauri-apps/plugin-dialog";
 import { ScheduleForm } from "../../../src/features/schedules/schedule_form";
 import { useAppStore } from "../../../src/stores/app_store";
 import { makeCli, makeExecution, makeSchedule } from "../../support/fixtures";
@@ -88,13 +90,13 @@ it("CLI 기본 선택 없이 제목을 미리 채우고 실제 사용 가능한 
   });
   render(<ScheduleForm onClose={() => {}} />);
   expect(
-    (screen.getByLabelText("AI 에이전트") as HTMLSelectElement).value,
-  ).toBe("");
+    screen.getByRole<HTMLInputElement>("checkbox", { name: "Codex CLI" })
+      .checked,
+  ).toBe(false);
   expect((screen.getByLabelText("작업 이름") as HTMLInputElement).value).toBe(
     "새 예약 작업",
   );
-  expect(screen.getByRole("option", { name: "Codex CLI" })).toBeTruthy();
-  expect(screen.queryByRole("option", { name: /Claude Code/ })).toBeNull();
+  expect(screen.queryByRole("checkbox", { name: "Claude Code" })).toBeNull();
   expect(screen.getByRole("heading", { name: "새 예약" })).toBeTruthy();
 });
 it("시분초는 숫자 입력으로 저장하고 잘못된 범위를 거부한다", async () => {
@@ -288,9 +290,133 @@ it("예약 작성 중 탐색한 기본 CLI를 선택하고 입력을 유지한�
   });
   act(() => useAppStore.setState({ clis: [makeCli()] }));
   expect(
-    (screen.getByLabelText("AI 에이전트") as HTMLSelectElement).value,
-  ).toBe("codex");
+    screen.getByRole<HTMLInputElement>("checkbox", { name: "Codex CLI" })
+      .checked,
+  ).toBe(true);
   expect((screen.getByLabelText("작업 이름") as HTMLInputElement).value).toBe(
     "작성 중",
+  );
+});
+
+function addRole(name: string) {
+  const button = screen.getByRole("button", {
+    name: name + " 역할과 별명 추가",
+  });
+  fireEvent.click(button);
+  const row = within(button.parentElement!.parentElement!);
+  return {
+    role: row.getByLabelText<HTMLSelectElement>("역할"),
+    nickname: row.getByLabelText<HTMLInputElement>("별명"),
+  };
+}
+
+it("역할 추가 버튼으로 지정한 오케스트레이터와 여러 워커를 한 요청으로 저장한다", async () => {
+  const custom = "11111111-1111-4111-8111-111111111111";
+  useAppStore.setState({
+    clis: [
+      makeCli(),
+      makeCli({ kind: "gemini", executable_path: "C:/tools/gemini.cmd" }),
+      makeCli({ kind: "claude", executable_path: "C:/tools/claude.exe" }),
+      makeCli({
+        kind: custom,
+        custom: { name: "직접 연결", arguments: [] },
+        executable_path: "C:/tools/custom.exe",
+      }),
+    ],
+  });
+  render(<ScheduleForm onClose={() => {}} />);
+  expect(screen.queryByLabelText("역할")).toBeNull();
+
+  const codex = addRole("Codex CLI");
+  expect(codex.role.value).toBe("worker");
+  expect(
+    within(codex.role).getByRole<HTMLOptionElement>("option", {
+      name: /오케스트레이터/,
+    }).disabled,
+  ).toBe(true);
+  fireEvent.change(codex.nickname, { target: { value: "구현 담당" } });
+  const gemini = addRole("Gemini CLI");
+  fireEvent.change(gemini.role, { target: { value: "orchestrator" } });
+  fireEvent.change(gemini.nickname, { target: { value: "지휘자" } });
+  const claude = addRole("Claude Code");
+  expect(
+    within(claude.role).getByRole<HTMLOptionElement>("option", {
+      name: /오케스트레이터/,
+    }).disabled,
+  ).toBe(true);
+  addRole("직접 연결");
+
+  vi.mocked(open).mockResolvedValueOnce(["C:/자료 폴더", "C:/공유"]);
+  fireEvent.click(screen.getByRole("button", { name: "+ 추가 작업 폴더" }));
+  expect(await screen.findByText("C:/자료 폴더")).toBeTruthy();
+  expect(screen.getByText("C:/공유")).toBeTruthy();
+
+  expect(screen.getAllByLabelText("작업 이름")).toHaveLength(1);
+  expect(screen.getAllByLabelText("날짜")).toHaveLength(1);
+  fireEvent.change(screen.getByLabelText("요청 내용"), {
+    target: { value: "구현 담당이 고치고 Claude가 검토해 주세요." },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "예약 저장" }));
+  await waitFor(() =>
+    expect(invoke).toHaveBeenCalledWith("save_schedule", {
+      id: null,
+      input: expect.objectContaining({
+        cli: "codex",
+        role: "worker",
+        nickname: "구현 담당",
+        participants: [
+          expect.objectContaining({
+            cli: "gemini",
+            role: "orchestrator",
+            nickname: "지휘자",
+          }),
+          expect.objectContaining({ cli: "claude", role: "worker" }),
+          expect.objectContaining({ cli: custom, role: "worker" }),
+        ],
+        additional_directories: ["C:/자료 폴더", "C:/공유"],
+        prompt: "구현 담당이 고치고 Claude가 검토해 주세요.",
+      }),
+    }),
+  );
+});
+
+it("다른 에이전트를 해제하면 남은 오케스트레이터를 워커로 바꾼다", () => {
+  useAppStore.setState({
+    clis: [
+      makeCli(),
+      makeCli({ kind: "gemini", executable_path: "C:/tools/gemini.cmd" }),
+    ],
+  });
+  render(
+    <ScheduleForm
+      schedule={makeSchedule({
+        role: "orchestrator",
+        participants: [
+          { cli: "gemini", cli_path: "C:/tools/gemini.cmd", role: "worker" },
+        ],
+      })}
+      onClose={() => {}}
+    />,
+  );
+  fireEvent.click(screen.getByRole("checkbox", { name: "Gemini CLI" }));
+  expect(screen.getByLabelText<HTMLSelectElement>("역할").value).toBe("worker");
+  expect(
+    screen.getByRole<HTMLOptionElement>("option", { name: /오케스트레이터/ })
+      .disabled,
+  ).toBe(true);
+});
+
+it("에이전트와 작업 폴더 옆 버튼에서 도움말을 연다", () => {
+  render(<ScheduleForm onClose={() => {}} />);
+  fireEvent.click(screen.getByRole("button", { name: "AI 에이전트 도움말" }));
+  expect(screen.getByRole("tooltip").textContent).toBe(
+    "여러 에이전트를 선택하고 오케스트레이션을 할 수 있다",
+  );
+  fireEvent.pointerDown(
+    screen.getByRole("button", { name: "작업 폴더 도움말" }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "작업 폴더 도움말" }));
+  expect(screen.getByRole("tooltip").textContent).toBe(
+    "에이전트가 접근할 수 있는 폴더를 지정해주세요",
   );
 });

@@ -1,12 +1,14 @@
 import { useId } from "react";
 import { useOperation } from "../hooks/use_operation";
 import { tasks } from "../services/tasks";
+import { HelpTip } from "./guided_button";
 
 // UI · 폴더 직접 입력 및 선택
 export function DirectoryField({
   label,
   name,
   hint,
+  help,
   validationError,
   value,
   onChange,
@@ -15,6 +17,7 @@ export function DirectoryField({
   label: string;
   name?: string;
   hint?: string;
+  help?: string;
   validationError?: string;
   value: string;
   onChange: (path: string) => void;
@@ -40,7 +43,10 @@ export function DirectoryField({
   return (
     <div className="path-field">
       <div className="path-field-heading">
-        <label htmlFor={id}>{label}</label>
+        <div className="field-label-row">
+          <label htmlFor={id}>{label}</label>
+          {help && <HelpTip label={label} text={help} />}
+        </div>
         {hint && (
           <p id={hintId} className="hint">
             {hint}

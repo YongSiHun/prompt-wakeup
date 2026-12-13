@@ -9,9 +9,13 @@ pub struct ScheduleService;
 impl ScheduleService {
     // 검증 · 입력 정책
     pub fn validate(input: &ScheduleInput) -> Result<()> {
-        let target = SecurityValidator::input(input, true)?;
-        if let AgentId::BuiltIn(_) = target.cli {
-            crate::ai_cli::version(&target.cli_path)?;
+        SecurityValidator::input(input, true)?;
+        let mut checked = HashSet::new();
+        for agent in input.agents()? {
+            if matches!(agent.cli, AgentId::BuiltIn(_)) && checked.insert(&agent.cli_path) {
+                crate::ai_cli::version(&agent.cli_path)
+                    .map_err(|error| format!("{} · {error}", agent.label().name()))?;
+            }
         }
         Ok(())
     }

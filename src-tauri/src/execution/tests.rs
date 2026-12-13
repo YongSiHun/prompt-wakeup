@@ -41,7 +41,7 @@ fn codex_exec_runs_in_an_empty_folder_and_preserves_prompt() {
     };
     target.working_directory = workspace.to_str().unwrap().into();
 
-    let result = execute(&input, &tempfile::tempfile().unwrap()).unwrap();
+    let result = execute(&input, &tempfile::tempfile().unwrap(), directory.path()).unwrap();
     assert_eq!(result, Some(0));
     assert_eq!(
         std::fs::read_to_string(workspace.join("received.txt")).unwrap(),
@@ -55,9 +55,9 @@ fn custom_cli_receives_its_arguments_and_prompt() {
     let ScheduleTarget::Cli(target) = &mut input.target else {
         unreachable!()
     };
-    target.cli = AgentId::Custom(uuid::Uuid::new_v4());
+    target.agent.cli = AgentId::Custom(uuid::Uuid::new_v4());
     let arguments = vec!["--run".to_string(), "two words".to_string()];
-    target.cli_options = Some(CustomCliOptions {
+    target.agent.cli_options = Some(CustomCliOptions {
         name: "직접 연결한 CLI".into(),
         arguments: arguments.clone(),
     });
@@ -95,8 +95,8 @@ fn nonzero_exit_is_recorded_without_retry() {
 #[test]
 // 테스트 · denied cli exit is not completed
 fn denied_cli_exit_is_not_completed() {
-    let (_directory, _, input) = fixture(13);
-    let result = execute(&input, &tempfile::tempfile().unwrap()).unwrap();
+    let (directory, _, input) = fixture(13);
+    let result = execute(&input, &tempfile::tempfile().unwrap(), directory.path()).unwrap();
     assert_eq!(result, Some(13));
 }
 #[test]
@@ -166,4 +166,189 @@ fn large_stdout_and_stderr_are_not_truncated() {
             .exit_code,
         Some(7)
     );
+}
+
+fn orchestration_cli(directory: &Path, stem: &str, cli: AgentId, role: AgentRole) -> ScheduleAgent {
+    let path = directory.join(if cfg!(windows) {
+        format!("{stem}.cmd")
+    } else {
+        stem.to_owned()
+    });
+    let shim = if cfg!(windows) {
+        format!("@echo off\r\nnode \"%~dp0orchestration.cjs\" {stem} %*\r\n")
+    } else {
+        format!("#!/bin/sh\nexec node \"$(dirname \"$0\")/orchestration.cjs\" {stem} \"$@\"\n")
+    };
+    std::fs::write(&path, shim).unwrap();
+    crate::test_support::make_executable(&path);
+    let cli_options = matches!(cli, AgentId::Custom(_)).then(|| CustomCliOptions {
+        name: "Custom worker".into(),
+        arguments: Vec::new(),
+    });
+    ScheduleAgent {
+        cli,
+        cli_path: path.to_string_lossy().into_owned(),
+        role: Some(role),
+        nickname: format!("{stem}-role"),
+        cli_options,
+    }
+}
+
+fn orchestration_fixture(plan: &str) -> (tempfile::TempDir, StorageRepository, ScheduleInput) {
+    let (directory, repository, mut input) = fixture(0);
+    let root = directory.path();
+    std::fs::write(root.join("plan.json"), plan).unwrap();
+    std::fs::write(root.join("orchestration.cjs"), r#"
+const fs = require('node:fs');
+const [name, ...args] = process.argv.slice(2);
+const planning = args.includes('default');
+const chunks = [];
+process.stdin.on('data', chunk => chunks.push(chunk));
+process.stdin.on('end', () => {
+  const request = Buffer.concat(chunks).toString();
+  fs.writeFileSync(name + (planning ? '-planner' : '-worker') + '.json', JSON.stringify({ args, request }));
+  if (planning) {
+    console.log(fs.readFileSync('plan.json', 'utf8'));
+  } else if (request.includes('FAIL THIS ASSIGNMENT')) {
+    process.exitCode = 7;
+  } else {
+    console.log(name + ' produced a result');
+    console.error(name + ' diagnostic');
+  }
+});
+"#).unwrap();
+
+    let ScheduleTarget::Cli(target) = &mut input.target else {
+        unreachable!()
+    };
+    let extra = root.join("공유 폴더");
+    let docs = root.join("검토 자료");
+    std::fs::create_dir(&extra).unwrap();
+    std::fs::create_dir(&docs).unwrap();
+    target.agent = orchestration_cli(root, "codex", CliKind::Codex.into(), AgentRole::Worker);
+    target.additional_directories = [&extra, &docs]
+        .map(|path| path.to_string_lossy().into_owned())
+        .to_vec();
+    target.approve_edits = true;
+    target.trust_gemini_workspace = true;
+    input.participants = vec![
+        orchestration_cli(
+            root,
+            "gemini",
+            CliKind::Gemini.into(),
+            AgentRole::Orchestrator,
+        ),
+        orchestration_cli(root, "claude", CliKind::Claude.into(), AgentRole::Worker),
+        orchestration_cli(
+            root,
+            "custom",
+            AgentId::Custom(uuid::Uuid::new_v4()),
+            AgentRole::Worker,
+        ),
+    ];
+    input.prompt = "codex-role과 claude-role의 결과를 custom-role이 정리해 주세요.".into();
+    (directory, repository, input)
+}
+
+fn read_request(directory: &Path, name: &str) -> serde_json::Value {
+    serde_json::from_slice(&std::fs::read(directory.join(format!("{name}.json"))).unwrap()).unwrap()
+}
+
+#[test]
+fn chosen_orchestrator_assigns_workers_and_routes_only_declared_dependencies() {
+    let plan = r#"{"tasks":[
+        {"id":"combine","agent":4,"prompt":"Combine the results","depends_on":["write","review"]},
+        {"id":"write","agent":1,"prompt":"Write the files"},
+        {"id":"review","agent":3,"prompt":"Review the existing files"},
+        {"id":"verify","agent":2,"prompt":"Check the combined result","depends_on":["combine"]}
+    ]}"#;
+    let (directory, repository, input) = orchestration_fixture(plan);
+    let id = prepare(&repository, input.clone());
+    run_job_at(&repository, &id).unwrap();
+    let result = ExecutionService::result(&repository, &id).unwrap().unwrap();
+    assert_eq!(result.exit_code, Some(0), "{:?}", result.error);
+
+    let root = directory.path();
+    assert_planner_request(root, &input.prompt);
+
+    let folders = &input.target.cli().unwrap().additional_directories;
+    let gemini = read_request(root, "gemini-worker");
+    assert_worker_arguments(&read_request(root, "codex-worker"), folders, &["--add-dir"]);
+    assert_worker_arguments(
+        &read_request(root, "claude-worker"),
+        folders,
+        &["--add-dir", "acceptEdits"],
+    );
+    assert_worker_arguments(&gemini, folders, &["--include-directories", "auto_edit"]);
+    assert_dependency_requests(root, &gemini);
+    let output = std::fs::read_to_string(repository.run_path(&id, "output").unwrap()).unwrap();
+    assert!(output.contains("claude diagnostic"));
+    assert!(output.contains("custom-role · combine"));
+}
+
+fn assert_planner_request(root: &Path, original: &str) {
+    let planner = read_request(root, "gemini-planner");
+    let request = planner["request"].as_str().unwrap();
+    assert!(request.contains(original));
+    assert!(request.contains("gemini-role"));
+    assert!(!root.join("codex-planner.json").exists());
+}
+
+fn assert_dependency_requests(root: &Path, gemini: &serde_json::Value) {
+    let custom = read_request(root, "custom-worker");
+    let combined = custom["request"].as_str().unwrap();
+    assert!(
+        combined.contains("codex produced a result")
+            && combined.contains("claude produced a result"),
+        "{combined}"
+    );
+    assert!(!combined.contains("diagnostic"), "{combined}");
+    let verification = gemini["request"].as_str().unwrap();
+    assert!(
+        verification.contains("custom produced a result"),
+        "{verification}"
+    );
+    assert!(
+        !verification.contains("codex produced a result"),
+        "{verification}"
+    );
+}
+
+fn assert_worker_arguments(entry: &serde_json::Value, folders: &[String], flags: &[&str]) {
+    let args = entry["args"].as_array().unwrap();
+    assert!(flags
+        .iter()
+        .all(|flag| args.contains(&serde_json::json!(flag))));
+    assert!(folders
+        .iter()
+        .all(|folder| args.contains(&serde_json::json!(folder))));
+}
+
+#[test]
+fn failed_worker_blocks_dependent_task() {
+    let plan = r#"{"tasks":[
+       {"id":"fail","agent":1,"prompt":"FAIL THIS ASSIGNMENT"},
+       {"id":"blocked","agent":3,"prompt":"This must not run","depends_on":["fail"]}
+    ]}"#;
+    let (directory, repository, input) = orchestration_fixture(plan);
+    let id = prepare(&repository, input);
+    run_job_at(&repository, &id).unwrap();
+    let result = ExecutionService::result(&repository, &id).unwrap().unwrap();
+    assert_eq!(result.exit_code, Some(7));
+    assert!(!directory.path().join("claude-worker.json").exists());
+}
+
+#[test]
+fn invalid_plan_does_not_dispatch_workers() {
+    let plan = r#"{"tasks":[
+       {"id":"first","agent":1,"prompt":"First job","depends_on":["second"]},
+       {"id":"second","agent":3,"prompt":"Second job","depends_on":["first"]}
+    ]}"#;
+    let (directory, repository, input) = orchestration_fixture(plan);
+    let id = prepare(&repository, input);
+    run_job_at(&repository, &id).unwrap();
+    let result = ExecutionService::result(&repository, &id).unwrap().unwrap();
+    assert!(result.error.unwrap().contains("순환 의존성"));
+    assert!(!directory.path().join("codex-worker.json").exists());
+    assert!(!directory.path().join("claude-worker.json").exists());
 }

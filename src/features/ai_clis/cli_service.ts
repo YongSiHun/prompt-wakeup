@@ -1,6 +1,7 @@
 import {
   isCliKind,
   type AgentId,
+  type AgentGroup,
   type CliInfo,
   type CliKind,
   type TargetLabel,
@@ -19,7 +20,15 @@ export function cliName(kind: AgentId, name?: string) {
 export function agentName(target: TargetLabel) {
   return "desktop_name" in target
     ? target.desktop_name
-    : cliName(target.cli, target.cli_name);
+    : labelWithNickname(cliName(target.cli, target.cli_name), target.nickname);
+}
+
+function labelWithNickname(name: string, nickname?: string) {
+  return nickname ? `${nickname} (${name})` : name;
+}
+
+export function agentGroupName(group: AgentGroup) {
+  return [group, ...(group.participants ?? [])].map(agentName).join(" · ");
 }
 
 // CLI · 사용 가능한 연결 목록

@@ -8,10 +8,11 @@ fn adapters_keep_prompts_out_of_arguments() {
     let input = input(directory.path());
     let target = input.target.cli().unwrap();
     let plans = CliKind::ALL.map(|kind| {
-        plan(&CliTarget {
+        let agent = ScheduleAgent {
             cli: kind.into(),
-            ..target.clone()
-        })
+            ..target.agent.clone()
+        };
+        plan(&target.for_agent(&agent), LaunchMode::Task)
     });
     assert_adapter_arguments(&plans);
     for plan in plans {

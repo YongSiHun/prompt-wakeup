@@ -31,7 +31,11 @@ export function ReservationExample() {
         </div>
         <div>
           <dt>AI 에이전트</dt>
-          <dd>Codex CLI</dd>
+          <dd>
+            Claude Code · 오케스트레이터
+            <br />
+            Codex CLI · 워커 · 테스트 담당
+          </dd>
         </div>
         <div>
           <dt>작업 폴더</dt>
@@ -41,7 +45,10 @@ export function ReservationExample() {
         </div>
         <div>
           <dt>요청 내용</dt>
-          <dd>테스트를 실행하고 실패한 항목과 원인을 요약해 주세요.</dd>
+          <dd>
+            테스트 담당에게 테스트 실행을 맡기고, 실패한 항목과 원인을 정리해
+            주세요.
+          </dd>
         </div>
         <div>
           <dt>실행 날짜와 시간</dt>

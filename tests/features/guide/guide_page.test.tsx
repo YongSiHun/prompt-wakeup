@@ -10,6 +10,7 @@ it("CLI 연결, 작업 예약, 결과 확인 방법을 예시 화면과 함께 �
   expect(screen.getByText("프로젝트 테스트 예약 입력 예시")).toBeTruthy();
   expect(screen.getByText("테스트 완료와 실행 결과 예시")).toBeTruthy();
   expect(screen.getByText(/빈 폴더를 선택해도 됩니다/)).toBeTruthy();
+  expect(screen.getByText(/별명과 역할을 부여하여/)).toBeTruthy();
   expect(screen.getAllByRole("figure")).toHaveLength(3);
   expect(screen.queryByRole("button", { name: "원터치 설정" })).toBeNull();
 

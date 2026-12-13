@@ -150,10 +150,18 @@ pub fn validate_identity(kind: CliKind, path: &str) -> Result<()> {
 }
 // CLI · 안전한 명령 구성
 pub fn command(path: &str, arguments: &[String]) -> Result<Command> {
+    command_with_directories(path, arguments, &[])
+}
+
+fn command_with_directories(
+    path: &str,
+    arguments: &[String],
+    _directories: &[String],
+) -> Result<Command> {
     SecurityValidator::executable(path)?;
     #[cfg(windows)]
     if crate::security::is_batch(path) {
-        return batch_command(path, arguments);
+        return batch_command(path, arguments, _directories);
     }
     let mut command = Command::new(path);
     command.args(arguments);
@@ -163,18 +171,13 @@ pub fn command(path: &str, arguments: &[String]) -> Result<Command> {
 }
 #[cfg(windows)]
 // OS · 검증된 batch 명령 구성
-fn batch_command(path: &str, arguments: &[String]) -> Result<Command> {
+fn batch_command(path: &str, arguments: &[String], directories: &[String]) -> Result<Command> {
     use std::os::windows::process::CommandExt;
     require(
         !path.contains(['%', '!', '&', '|', '<', '>', '^', '"']),
         "파일 위치에 사용할 수 없는 문자가 있습니다. .exe로 끝나는 실행 파일을 선택하세요.",
     )?;
-    require(
-        arguments
-            .iter()
-            .all(|value| value.chars().all(safe_argument)),
-        "이 파일로 작업을 시작할 수 없습니다. 다른 실행 파일을 선택하세요.",
-    )?;
+    validate_batch_arguments(arguments, directories)?;
     let quoted = arguments
         .iter()
         .map(|value| format!("\"{value}\""))
@@ -183,13 +186,34 @@ fn batch_command(path: &str, arguments: &[String]) -> Result<Command> {
     let mut command = crate::security::windows::system_command("cmd.exe")?;
     command
         .env("NoDefaultCurrentDirectoryInExePath", "1")
-        .args(["/d", "/s", "/c"])
+        .args(["/d", "/s", "/v:off", "/c"])
         .raw_arg(format!("\"\"{path}\" {quoted}\""));
     if let Some(node) = find("node") {
         prepend_search_directory(&mut command, Path::new(&node))?;
     }
     Ok(command)
 }
+#[cfg(windows)]
+fn validate_batch_arguments(arguments: &[String], directories: &[String]) -> Result<()> {
+    require(
+        arguments.iter().all(|value| {
+            value.chars().all(safe_argument)
+                || directories.iter().any(|path| {
+                    directory_argument(path) == *value && safe_batch_directory_argument(value)
+                })
+        }),
+        "경로에 이 CLI 실행 파일과 함께 사용할 수 없는 문자가 있습니다. 다른 폴더나 .exe 실행 파일을 선택하세요.",
+    )
+}
+
+#[cfg(windows)]
+fn safe_batch_directory_argument(value: &str) -> bool {
+    // The path is passed as one quoted argument to the Windows launcher.
+    !value
+        .chars()
+        .any(|character| character.is_control() || "%!&|<>^\"".contains(character))
+}
+
 #[cfg(windows)]
 // 검증 · 셸 인자 허용 문자
 fn safe_argument(character: char) -> bool {
@@ -265,16 +289,38 @@ pub fn inspect_custom(id: uuid::Uuid, cli: &CustomCli) -> CliInfo {
 }
 
 pub fn validate_target(target: &CliTarget) -> Result<()> {
-    match target.cli {
-        AgentId::BuiltIn(kind) => validate_identity(kind, &target.cli_path),
+    match target.agent.cli {
+        AgentId::BuiltIn(kind) => validate_builtin_target(kind, target),
         AgentId::Custom(_) => {
             let options = target
+                .agent
                 .cli_options
                 .as_ref()
                 .ok_or("직접 연결한 CLI의 설정을 찾을 수 없습니다.")?;
-            validate_custom(&target.cli_path, options)
+            validate_custom(&target.agent.cli_path, options)
         }
     }
+}
+
+fn validate_builtin_target(kind: CliKind, target: &CliTarget) -> Result<()> {
+    validate_identity(kind, &target.agent.cli_path)?;
+    if kind == CliKind::Gemini {
+        require(
+            target
+                .additional_directories
+                .iter()
+                .all(|path| !path.contains(',') && path.trim() == path),
+            "Gemini CLI의 추가 작업 폴더 경로에는 쉼표나 앞뒤 공백을 사용할 수 없습니다.",
+        )?;
+    }
+    #[cfg(windows)]
+    if crate::security::is_batch(&target.agent.cli_path) {
+        validate_batch_arguments(
+            &plan(target, LaunchMode::Task).arguments,
+            &target.additional_directories,
+        )?;
+    }
+    Ok(())
 }
 
 fn validate_custom(path: &str, options: &CustomCliOptions) -> Result<()> {
@@ -334,33 +380,138 @@ fn detection_failure(kind: CliKind) -> CliInfo {
         ..CliInfo::unavailable(kind.into())
     }
 }
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LaunchMode {
+    Plan,
+    Task,
+}
+
 // CLI · 종류별 실행 인자 구성
-pub fn plan(target: &CliTarget) -> LaunchPlan {
-    let arguments = match target.cli {
-        AgentId::BuiltIn(CliKind::Codex) => [
-            "exec",
-            "--skip-git-repo-check",
-            "--sandbox",
-            "workspace-write",
-            "-",
-        ]
-        .into_iter()
-        .map(str::to_owned)
-        .collect(),
-        AgentId::BuiltIn(CliKind::Claude) => vec!["-p".into()],
-        AgentId::BuiltIn(CliKind::Gemini) => {
-            vec!["-p".into(), "Execute the task supplied on stdin".into()]
-        }
+fn plan(target: &CliTarget, mode: LaunchMode) -> LaunchPlan {
+    let arguments = match target.agent.cli {
+        AgentId::BuiltIn(CliKind::Codex) => codex_arguments(target, mode),
+        AgentId::BuiltIn(CliKind::Claude) => claude_arguments(target, mode),
+        AgentId::BuiltIn(CliKind::Gemini) => gemini_arguments(target, mode),
         AgentId::Custom(_) => target
+            .agent
             .cli_options
             .as_ref()
             .map_or_else(Vec::new, |options| options.arguments.clone()),
     };
     LaunchPlan {
-        executable: target.cli_path.clone(),
+        executable: target.agent.cli_path.clone(),
         arguments,
         working_directory: target.working_directory.clone(),
     }
+}
+
+fn codex_arguments(target: &CliTarget, mode: LaunchMode) -> Vec<String> {
+    let sandbox = match mode {
+        LaunchMode::Plan => "read-only",
+        LaunchMode::Task => "workspace-write",
+    };
+    let mut arguments = ["exec", "--skip-git-repo-check", "--sandbox", sandbox]
+        .map(str::to_owned)
+        .to_vec();
+    if mode == LaunchMode::Task {
+        arguments.extend(directory_options(
+            "--add-dir",
+            &target.additional_directories,
+        ));
+    }
+    arguments.push("-".into());
+    arguments
+}
+
+fn claude_arguments(target: &CliTarget, mode: LaunchMode) -> Vec<String> {
+    let mut arguments = vec!["-p".into()];
+    arguments.extend(approval_arguments(
+        "--permission-mode",
+        "plan",
+        "acceptEdits",
+        target.approve_edits,
+        mode,
+    ));
+    if mode == LaunchMode::Plan {
+        arguments.extend(["--tools", ""].map(str::to_owned));
+    }
+    if mode == LaunchMode::Task && !target.additional_directories.is_empty() {
+        arguments.push("--add-dir".into());
+        arguments.extend(
+            target
+                .additional_directories
+                .iter()
+                .map(|path| directory_argument(path)),
+        );
+    }
+    arguments
+}
+
+fn gemini_arguments(target: &CliTarget, mode: LaunchMode) -> Vec<String> {
+    let mut arguments = vec!["-p".into(), "Execute the task supplied on stdin".into()];
+    arguments.extend(approval_arguments(
+        "--approval-mode",
+        // Gemini can advance from its headless plan mode to automatic implementation.
+        "default",
+        "auto_edit",
+        target.approve_edits,
+        mode,
+    ));
+    if mode == LaunchMode::Task {
+        arguments.extend(directory_options(
+            "--include-directories",
+            &target.additional_directories,
+        ));
+    }
+    arguments
+}
+
+fn approval_arguments(
+    flag: &str,
+    planning: &str,
+    edit: &str,
+    approve_edits: bool,
+    mode: LaunchMode,
+) -> Vec<String> {
+    match (mode, approve_edits) {
+        (LaunchMode::Plan, _) => vec![flag.into(), planning.into()],
+        (LaunchMode::Task, true) => vec![flag.into(), edit.into()],
+        _ => Vec::new(),
+    }
+}
+
+fn directory_options<'a>(
+    flag: &'a str,
+    directories: &'a [String],
+) -> impl Iterator<Item = String> + 'a {
+    directories
+        .iter()
+        .flat_map(move |path| [flag.to_owned(), directory_argument(path)])
+}
+
+fn directory_argument(path: &str) -> String {
+    // A trailing backslash can escape the closing quote in a Windows CLI shim.
+    if cfg!(windows) && path.ends_with('\\') {
+        return format!("{path}.");
+    }
+    path.into()
+}
+
+pub(crate) fn launch_command(target: &CliTarget, mode: LaunchMode) -> Result<Command> {
+    let plan = plan(target, mode);
+    let mut command = match target.agent.cli {
+        AgentId::BuiltIn(_) => command_with_directories(
+            &plan.executable,
+            &plan.arguments,
+            &target.additional_directories,
+        ),
+        AgentId::Custom(_) => command(&plan.executable, &plan.arguments),
+    }?;
+    command.current_dir(plan.working_directory);
+    if target.agent.cli == CliKind::Gemini.into() && target.trust_gemini_workspace {
+        command.env("GEMINI_CLI_TRUST_WORKSPACE", "true");
+    }
+    Ok(command)
 }
 
 #[cfg(test)]

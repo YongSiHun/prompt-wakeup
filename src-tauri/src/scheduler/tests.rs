@@ -102,7 +102,7 @@ fn managed_cli_removal_clears_the_connection_and_default() {
 fn disconnecting_an_external_cli_protects_reservations_and_clears_the_saved_default() {
     let (directory, manager) = setup();
     let job = input(directory.path());
-    let path = job.target.cli().unwrap().cli_path.clone();
+    let path = job.target.cli().unwrap().agent.cli_path.clone();
     let connected = manager.register_cli(CliKind::Codex, path.clone()).unwrap();
     manager
         .install_cli(CliKind::Codex, true, |_| Ok(()))
@@ -146,7 +146,7 @@ fn disconnecting_an_external_cli_protects_reservations_and_clears_the_saved_defa
 fn custom_cli_preserves_its_registration_and_protects_pending_jobs() {
     let (directory, manager) = setup();
     let mut job = input(directory.path());
-    let executable_path = job.target.cli().unwrap().cli_path.clone();
+    let executable_path = job.target.cli().unwrap().agent.cli_path.clone();
     let info = manager
         .register_custom_cli(
             None,
@@ -170,8 +170,8 @@ fn custom_cli_preserves_its_registration_and_protects_pending_jobs() {
     let ScheduleTarget::Cli(target) = &mut job.target else {
         unreachable!()
     };
-    target.cli = info.kind;
-    target.cli_path.clear();
+    target.agent.cli = info.kind;
+    target.agent.cli_path.clear();
     manager.upsert(None, job).unwrap();
 
     let reopened = SchedulerManager::open(manager.repository.clone()).unwrap();
@@ -180,8 +180,8 @@ fn custom_cli_preserves_its_registration_and_protects_pending_jobs() {
     assert_eq!(
         (
             state.settings.default_cli,
-            target.cli_path.as_str(),
-            target.cli_options.as_ref()
+            target.agent.cli_path.as_str(),
+            target.agent.cli_options.as_ref()
         ),
         (
             Some(info.kind),

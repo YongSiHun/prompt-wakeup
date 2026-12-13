@@ -6,6 +6,8 @@ use std::{
 };
 use uuid::Uuid;
 
+pub const MAX_SCHEDULE_AGENTS: usize = 30;
+
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum ScheduleStatus {
@@ -95,13 +97,58 @@ pub struct LegacyDesktopTarget {
     pub send_shortcut: String,
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum AgentRole {
+    Orchestrator,
+    Worker,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct CliTarget {
+pub struct ScheduleAgent {
     pub cli: AgentId,
     pub cli_path: String,
-    pub working_directory: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<AgentRole>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub nickname: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cli_options: Option<CustomCliOptions>,
+}
+
+impl ScheduleAgent {
+    pub fn label(&self) -> TargetLabel {
+        TargetLabel::Cli {
+            cli: self.cli,
+            cli_name: self
+                .cli_options
+                .as_ref()
+                .map(|options| options.name.clone()),
+            nickname: (!self.nickname.is_empty()).then(|| self.nickname.clone()),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct CliTarget {
+    #[serde(flatten)]
+    pub agent: ScheduleAgent,
+    pub working_directory: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub additional_directories: Vec<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub approve_edits: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub trust_gemini_workspace: bool,
+}
+
+impl CliTarget {
+    pub fn for_agent(&self, agent: &ScheduleAgent) -> Self {
+        Self {
+            agent: agent.clone(),
+            ..self.clone()
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -121,14 +168,43 @@ pub enum TargetLabel {
         cli: AgentId,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         cli_name: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        nickname: Option<String>,
     },
 }
 
+impl TargetLabel {
+    pub fn name(&self) -> &str {
+        match self {
+            Self::Desktop { desktop_name } => desktop_name,
+            Self::Cli {
+                nickname: Some(nickname),
+                ..
+            } => nickname,
+            Self::Cli {
+                cli_name: Some(name),
+                ..
+            } => name,
+            Self::Cli {
+                cli: AgentId::BuiltIn(kind),
+                ..
+            } => match kind {
+                CliKind::Codex => "Codex CLI",
+                CliKind::Claude => "Claude Code",
+                CliKind::Gemini => "Gemini CLI",
+            },
+            Self::Cli { .. } => "직접 연결한 CLI",
+        }
+    }
+}
+
 impl ScheduleTarget {
+    const CLI_ONLY: &str = "이 버전에서는 CLI 에이전트만 사용할 수 있습니다.";
+
     pub fn cli(&self) -> Result<&CliTarget, &'static str> {
         match self {
             Self::Cli(target) => Ok(target),
-            Self::LegacyDesktop { .. } => Err("이 버전에서는 CLI 에이전트만 사용할 수 있습니다."),
+            Self::LegacyDesktop { .. } => Err(Self::CLI_ONLY),
         }
     }
 
@@ -137,13 +213,7 @@ impl ScheduleTarget {
             Self::LegacyDesktop { desktop } => TargetLabel::Desktop {
                 desktop_name: desktop.name.clone(),
             },
-            Self::Cli(target) => TargetLabel::Cli {
-                cli: target.cli,
-                cli_name: target
-                    .cli_options
-                    .as_ref()
-                    .map(|options| options.name.clone()),
-            },
+            Self::Cli(target) => target.agent.label(),
         }
     }
 }
@@ -155,10 +225,26 @@ pub struct ScheduleInput {
     pub target: ScheduleTarget,
     // A scheduled prompt can be shared by state copies and its execution record.
     pub prompt: Arc<str>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub participants: Vec<ScheduleAgent>,
     pub scheduled_at: DateTime<Utc>,
     pub timezone: String,
     pub local_time: String,
 }
+
+impl ScheduleInput {
+    pub fn agents(&self) -> Result<impl Iterator<Item = &ScheduleAgent>, &'static str> {
+        Ok(std::iter::once(&self.target.cli()?.agent).chain(&self.participants))
+    }
+
+    pub fn agents_mut(&mut self) -> Result<impl Iterator<Item = &mut ScheduleAgent>, &'static str> {
+        let ScheduleTarget::Cli(first) = &mut self.target else {
+            return Err(ScheduleTarget::CLI_ONLY);
+        };
+        Ok(std::iter::once(&mut first.agent).chain(&mut self.participants))
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Schedule {
     pub id: String,
@@ -197,6 +283,8 @@ impl CliInfo {
 pub struct ExecutionRecord {
     #[serde(default)]
     pub prompt: Option<Arc<str>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub participants: Vec<TargetLabel>,
     pub id: String,
     pub schedule_id: String,
     pub name: String,
@@ -217,6 +305,12 @@ impl ExecutionRecord {
             name: schedule.input.name.clone(),
             target: schedule.input.target.label(),
             prompt: Some(schedule.input.prompt.clone()),
+            participants: schedule
+                .input
+                .participants
+                .iter()
+                .map(ScheduleAgent::label)
+                .collect(),
             started_at: Utc::now(),
             ended_at: None,
             status: ExecutionStatus::Launching,

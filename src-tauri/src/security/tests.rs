@@ -1,5 +1,8 @@
 use super::*;
-use crate::{models::ScheduleTarget, test_support::input};
+use crate::{
+    models::{AgentRole, ScheduleTarget},
+    test_support::input,
+};
 
 #[test]
 // 테스트 · utc local roundtrip and dst rejection
@@ -28,8 +31,34 @@ fn invalid_path_and_empty_prompt_rejected() {
     let ScheduleTarget::Cli(target) = &mut input.target else {
         unreachable!()
     };
-    target.cli_path = "relative/codex".into();
+    target.agent.cli_path = "relative/codex".into();
     assert!(SecurityValidator::input(&input, true).is_err());
+}
+
+#[test]
+fn multi_agent_reservations_require_one_orchestrator_and_support_thirty_members() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut input = input(directory.path());
+    let worker = input.target.cli().unwrap().agent.clone();
+    input.participants.push(worker.clone());
+    assert!(SecurityValidator::input(&input, true)
+        .unwrap_err()
+        .contains("한 명 지정"));
+
+    input.participants[0].role = Some(AgentRole::Orchestrator);
+    input
+        .participants
+        .resize(MAX_SCHEDULE_AGENTS - 1, worker.clone());
+    SecurityValidator::input(&input, true).unwrap();
+
+    input.participants[1].role = Some(AgentRole::Orchestrator);
+    assert!(SecurityValidator::input(&input, true)
+        .unwrap_err()
+        .contains("한 명만"));
+    input.participants.push(worker);
+    assert!(SecurityValidator::input(&input, true)
+        .unwrap_err()
+        .contains("30개"));
 }
 
 #[cfg(unix)]

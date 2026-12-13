@@ -4,7 +4,7 @@ pub(crate) mod windows;
 #[cfg(unix)]
 use crate::storage::err;
 use crate::{
-    models::{CliTarget, ScheduleInput},
+    models::{AgentRole, CliTarget, ScheduleInput, MAX_SCHEDULE_AGENTS},
     storage::Result,
 };
 use chrono::{LocalResult, NaiveDateTime, TimeZone, Utc};
@@ -27,17 +27,37 @@ impl SecurityValidator {
         Ok(path.to_path_buf())
     }
     // 검증 · 예약 입력
-    pub fn input(input: &ScheduleInput, future: bool) -> Result<&CliTarget> {
-        validate_content(input)?;
-        let target = input.target.cli()?;
-        validate_directory(&target.working_directory, &target.cli_path)?;
-        crate::ai_cli::validate_target(target)?;
+    pub fn input(input: &ScheduleInput, future: bool) -> Result<()> {
+        require(input.name.trim().len() <= 300, "작업 이름이 너무 깁니다.")?;
+        require(
+            input.participants.len() < MAX_SCHEDULE_AGENTS,
+            "AI 에이전트는 최대 30개까지 추가할 수 있습니다.",
+        )?;
+        validate_prompt(&input.prompt)?;
+        let leaders = input
+            .agents()?
+            .filter(|agent| agent.role == Some(AgentRole::Orchestrator))
+            .count();
+        require(leaders <= 1, "오케스트레이터는 한 명만 지정할 수 있습니다.")?;
+        require(
+            input.participants.is_empty() || leaders == 1,
+            "여러 에이전트를 쓰려면 오케스트레이터를 한 명 지정하세요.",
+        )?;
+        let workspace = input.target.cli()?;
+        for agent in input.agents()? {
+            validate_workspace(&workspace.for_agent(agent)).map_err(|error| {
+                if input.participants.is_empty() {
+                    error
+                } else {
+                    format!("{} · {error}", agent.label().name())
+                }
+            })?;
+        }
         require(
             !future || input.scheduled_at > Utc::now(),
             "지금보다 늦은 시간으로 예약하세요.",
         )?;
-        validate_time(input)?;
-        Ok(target)
+        validate_time(input)
     }
 }
 
@@ -45,32 +65,50 @@ impl SecurityValidator {
 pub fn require(valid: bool, message: &str) -> Result<()> {
     valid.then_some(()).ok_or_else(|| message.to_owned())
 }
-// 검증 · 이름·프롬프트 범위
-fn validate_content(input: &ScheduleInput) -> Result<()> {
-    let name = input.name.trim();
-    require(name.len() <= 300, "작업 이름이 너무 깁니다.")?;
+fn validate_workspace(target: &CliTarget) -> Result<()> {
     require(
-        !input.prompt.trim().is_empty(),
-        "AI에게 맡길 일을 적으세요.",
+        target.agent.nickname.chars().count() <= 100
+            && !target.agent.nickname.contains(['\0', '\r', '\n']),
+        "에이전트 별명은 한 줄에 100자 이하로 입력해 주세요.",
     )?;
+    validate_directory(&target.working_directory, &target.agent.cli_path)?;
+    for directory in &target.additional_directories {
+        validate_directory_path(directory)
+            .map_err(|error| format!("추가 작업 폴더 {directory} · {error}"))?;
+    }
+    crate::ai_cli::validate_target(target)
+}
+
+// 검증 · 프롬프트 내용과 크기
+fn validate_prompt(prompt: &str) -> Result<()> {
+    require(!prompt.trim().is_empty(), "AI에게 맡길 일을 적으세요.")?;
     require(
-        !input.prompt.contains('\0'),
+        !prompt.contains('\0'),
         "요청 내용에 사용할 수 없는 문자가 있습니다.",
     )?;
     require(
-        input.prompt.len() <= 1_000_000,
+        prompt.len() <= 1_000_000,
         "요청 내용이 너무 깁니다. 내용을 줄여 주세요.",
     )
 }
 // 검증 · 작업 폴더
 pub(crate) fn validate_directory(directory: &str, cli_path: &str) -> Result<()> {
+    validate_batch_directory(directory, cli_path)?;
+    validate_directory_path(directory)
+}
+
+fn validate_directory_path(directory: &str) -> Result<()> {
     require(!directory.trim().is_empty(), "작업 폴더를 선택해 주세요.")?;
     let path = Path::new(directory);
-    require(
-        path.is_absolute() && path.is_dir(),
-        "작업 폴더를 찾을 수 없습니다. 폴더를 다시 선택하세요.",
-    )?;
-    validate_batch_directory(directory, cli_path)
+    let fail = "작업 폴더를 찾을 수 없습니다. 폴더를 다시 선택하세요.";
+    require(path.is_absolute(), fail)?;
+    match path.metadata() {
+        Ok(metadata) => require(metadata.is_dir(), fail),
+        Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied => Err(format!(
+            "작업 폴더에 접근할 권한이 없습니다. 운영체제의 폴더 권한을 확인하세요. ({directory})"
+        )),
+        Err(_) => Err(fail.into()),
+    }
 }
 #[cfg(windows)]
 // OS · batch UNC 경로 차단
