@@ -122,7 +122,7 @@ it("늦게 도착한 탐지가 수동 선택 경로를 덮어쓰지 않는다", 
   const { useAppStore } = await import("../../src/stores/app_store");
   const store = useAppStore.getState();
   const detection = store.detect();
-  await store.registerCli(cli.kind, cli.executable_path);
+  await store.registerCli("codex", cli.executable_path);
   pending.resolve([makeCli()]);
   await detection;
   expect(useAppStore.getState().clis).toEqual([cli]);

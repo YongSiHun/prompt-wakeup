@@ -1,7 +1,7 @@
 use super::{validate_identity, version::probe};
 use crate::{models::CliKind, security::validate_directory, storage::Result};
 use serde::{Deserialize, Serialize};
-use std::path::Path;
+use std::{fs::File, io::Read, path::Path};
 
 #[derive(Serialize)]
 pub struct CliReadiness {
@@ -16,6 +16,7 @@ enum AuthStatus {
     LoginRequired,
     LoginExpiring,
     CredentialsConfigured,
+    GeminiApiKeySelected,
     Unverified,
 }
 
@@ -102,12 +103,33 @@ fn gemini_cached_auth(home: Option<&Path>) -> AuthStatus {
     let Some(home) = home else {
         return AuthStatus::Unverified;
     };
-    // A nonempty OAuth cache indicates configured credentials. Gemini validates them at runtime.
-    match home.join(".gemini").join("oauth_creds.json").metadata() {
+    let directory = home.join(".gemini");
+    if gemini_api_key_selected(&directory.join("settings.json")) {
+        return AuthStatus::GeminiApiKeySelected;
+    }
+    // Gemini validates OAuth credentials when a job runs.
+    match directory.join("oauth_creds.json").metadata() {
         Ok(cache) if cache.is_file() && cache.len() > 2 => AuthStatus::CredentialsConfigured,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => AuthStatus::LoginRequired,
         _ => AuthStatus::Unverified,
     }
+}
+
+fn gemini_api_key_selected(path: &Path) -> bool {
+    if !path.is_file() {
+        return false;
+    }
+    let Ok(file) = File::open(path) else {
+        return false;
+    };
+    let Ok(settings) = serde_json::from_reader::<_, serde_json::Value>(file.take(1024 * 1024))
+    else {
+        return false;
+    };
+    settings
+        .pointer("/security/auth/selectedType")
+        .and_then(|value| value.as_str())
+        == Some("gemini-api-key")
 }
 
 fn has_env(name: &str) -> bool {
@@ -146,6 +168,27 @@ mod tests {
             login_expires_at: Some((chrono::Utc::now() + chrono::Duration::days(2)).to_rfc3339()),
         };
         assert_eq!(active_claude_auth(&auth), AuthStatus::LoginExpiring);
+    }
+
+    #[test]
+    fn gemini_api_key_selection_does_not_require_a_google_login_cache() {
+        let home = tempfile::tempdir().unwrap();
+        let directory = home.path().join(".gemini");
+        std::fs::create_dir(&directory).unwrap();
+        assert_eq!(
+            gemini_cached_auth(Some(home.path())),
+            AuthStatus::LoginRequired
+        );
+
+        std::fs::write(
+            directory.join("settings.json"),
+            r#"{"security":{"auth":{"selectedType":"gemini-api-key"}}}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            gemini_cached_auth(Some(home.path())),
+            AuthStatus::GeminiApiKeySelected
+        );
     }
 
     #[test]

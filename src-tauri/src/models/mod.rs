@@ -1,6 +1,10 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeMap, sync::Arc};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+};
+use uuid::Uuid;
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -23,6 +27,7 @@ impl ScheduleStatus {
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum ExecutionStatus {
+    Canceled,
     Launching,
     Launched,
     Completed,
@@ -32,7 +37,7 @@ pub enum ExecutionStatus {
     TrackingUnavailable,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
 #[serde(rename_all = "snake_case")]
 pub enum CliKind {
     Codex,
@@ -51,6 +56,32 @@ impl CliKind {
     }
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(untagged)]
+pub enum AgentId {
+    BuiltIn(CliKind),
+    Custom(Uuid),
+}
+
+impl From<CliKind> for AgentId {
+    fn from(kind: CliKind) -> Self {
+        Self::BuiltIn(kind)
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct CustomCliOptions {
+    pub name: String,
+    pub arguments: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct CustomCli {
+    pub executable_path: String,
+    #[serde(flatten)]
+    pub options: CustomCliOptions,
+}
+
 // Reads saved desktop reservations so recovery can retire them without losing their details.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct LegacyDesktopTarget {
@@ -66,9 +97,11 @@ pub struct LegacyDesktopTarget {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct CliTarget {
-    pub cli: CliKind,
+    pub cli: AgentId,
     pub cli_path: String,
     pub working_directory: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cli_options: Option<CustomCliOptions>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -81,8 +114,14 @@ pub enum ScheduleTarget {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(untagged)]
 pub enum TargetLabel {
-    Desktop { desktop_name: String },
-    Cli { cli: CliKind },
+    Desktop {
+        desktop_name: String,
+    },
+    Cli {
+        cli: AgentId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cli_name: Option<String>,
+    },
 }
 
 impl ScheduleTarget {
@@ -98,7 +137,13 @@ impl ScheduleTarget {
             Self::LegacyDesktop { desktop } => TargetLabel::Desktop {
                 desktop_name: desktop.name.clone(),
             },
-            Self::Cli(target) => TargetLabel::Cli { cli: target.cli },
+            Self::Cli(target) => TargetLabel::Cli {
+                cli: target.cli,
+                cli_name: target
+                    .cli_options
+                    .as_ref()
+                    .map(|options| options.name.clone()),
+            },
         }
     }
 }
@@ -120,16 +165,33 @@ pub struct Schedule {
     #[serde(flatten)]
     pub input: ScheduleInput,
     pub status: ScheduleStatus,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub cancellation_recorded: bool,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CliInfo {
-    pub kind: CliKind,
+    pub kind: AgentId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub custom: Option<CustomCliOptions>,
     pub executable_path: String,
     pub available: bool,
     #[serde(default)]
     pub managed_install: bool,
     pub version: Option<String>,
     pub validation_error: Option<String>,
+}
+impl CliInfo {
+    pub fn unavailable(kind: AgentId) -> Self {
+        Self {
+            kind,
+            custom: None,
+            executable_path: String::new(),
+            available: false,
+            managed_install: false,
+            version: None,
+            validation_error: None,
+        }
+    }
 }
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ExecutionRecord {
@@ -162,6 +224,24 @@ impl ExecutionRecord {
             error: None,
         }
     }
+    pub fn canceled(schedule: &Schedule, now: DateTime<Utc>) -> Self {
+        Self {
+            started_at: now,
+            ended_at: Some(now),
+            status: ExecutionStatus::Canceled,
+            ..Self::new(schedule)
+        }
+    }
+
+    pub fn retryable(&self) -> bool {
+        self.ended_at.is_some()
+            && matches!(
+                self.status,
+                ExecutionStatus::Failed | ExecutionStatus::Canceled
+            )
+            && matches!(self.target, TargetLabel::Cli { .. })
+    }
+
     // 상태 · 추적 중 여부
     pub fn active(&self) -> bool {
         self.ended_at.is_none()
@@ -174,6 +254,7 @@ impl ExecutionRecord {
     pub fn schedule_status(&self) -> ScheduleStatus {
         match self.status {
             ExecutionStatus::Completed | ExecutionStatus::InputSent => ScheduleStatus::Completed,
+            ExecutionStatus::Canceled => ScheduleStatus::Canceled,
             ExecutionStatus::Launching => ScheduleStatus::Launching,
             ExecutionStatus::Launched => ScheduleStatus::Launched,
             _ => ScheduleStatus::Failed,
@@ -191,16 +272,31 @@ impl ExecutionRecord {
 #[serde(default)]
 pub struct Settings {
     pub custom_cli_paths: BTreeMap<String, String>,
-    pub default_cli: Option<CliKind>,
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    pub disconnected_clis: BTreeSet<CliKind>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub custom_clis: BTreeMap<Uuid, CustomCli>,
+    pub default_cli: Option<AgentId>,
     pub default_directory: String,
     pub theme: String,
     pub retention_days: u32,
 }
+impl Settings {
+    pub fn cli_enabled(&self, id: AgentId) -> bool {
+        match id {
+            AgentId::BuiltIn(kind) => !self.disconnected_clis.contains(&kind),
+            AgentId::Custom(id) => self.custom_clis.contains_key(&id),
+        }
+    }
+}
+
 impl Default for Settings {
     // 설정 · 기본값
     fn default() -> Self {
         Self {
             custom_cli_paths: BTreeMap::new(),
+            disconnected_clis: BTreeSet::new(),
+            custom_clis: BTreeMap::new(),
             default_cli: None,
             default_directory: dirs::home_dir()
                 .unwrap_or_default()

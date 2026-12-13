@@ -22,7 +22,7 @@ fn quick_setup_reuses_an_installed_cli_and_saves_the_new_default() {
     assert_eq!(selected.executable_path, path);
     assert_eq!(
         manager.repository.snapshot().unwrap().settings.default_cli,
-        Some(CliKind::Codex)
+        Some(CliKind::Codex.into())
     );
 }
 fn managed_codex(manager: &SchedulerManager) -> (std::path::PathBuf, ScheduleInput) {
@@ -71,6 +71,196 @@ fn managed_cli_removal_clears_the_connection_and_default() {
         ),
         (false, false, None, None)
     );
+}
+
+#[test]
+fn disconnecting_an_external_cli_protects_reservations_and_clears_the_saved_default() {
+    let (directory, manager) = setup();
+    let job = input(directory.path());
+    let path = job.target.cli().unwrap().cli_path.clone();
+    let connected = manager.register_cli(CliKind::Codex, path.clone()).unwrap();
+    manager.install_cli(CliKind::Codex, true).unwrap();
+    manager.upsert(None, job.clone()).unwrap();
+    let error = manager.uninstall_cli(CliKind::Codex).unwrap_err();
+    assert!(error.contains("먼저 취소"));
+    assert_eq!(
+        manager.current_settings().unwrap().default_cli,
+        Some(CliKind::Codex.into())
+    );
+
+    let id = manager.snapshot().unwrap().schedules[0].id.clone();
+    manager.action(id, "cancel").unwrap();
+    let disconnected = manager.uninstall_cli(CliKind::Codex).unwrap();
+    let reopened = SchedulerManager::open(manager.repository.clone()).unwrap();
+    let settings = reopened.current_settings().unwrap();
+    assert_eq!(
+        (
+            connected.managed_install,
+            disconnected.available,
+            settings.default_cli
+        ),
+        (false, false, None)
+    );
+    assert_eq!(
+        (
+            Path::new(&path).is_file(),
+            settings.disconnected_clis.contains(&CliKind::Codex)
+        ),
+        (true, true)
+    );
+    reopened.upsert(None, job.clone()).unwrap_err();
+    reopened.register_cli(CliKind::Codex, path).unwrap();
+    reopened.upsert(None, job).unwrap();
+}
+
+#[test]
+fn custom_cli_preserves_its_registration_and_protects_pending_jobs() {
+    let (directory, manager) = setup();
+    let mut job = input(directory.path());
+    let executable_path = job.target.cli().unwrap().cli_path.clone();
+    let info = manager
+        .register_custom_cli(
+            None,
+            CustomCli {
+                executable_path: executable_path.clone(),
+                options: CustomCliOptions {
+                    name: "팀 에이전트".into(),
+                    arguments: vec!["--headless".into(), "example value".into()],
+                },
+            },
+        )
+        .unwrap();
+    let AgentId::Custom(id) = info.kind else {
+        panic!("직접 연결한 에이전트의 ID가 필요합니다.");
+    };
+    let mut settings = manager.current_settings().unwrap();
+    settings.default_cli = Some(info.kind);
+    manager.settings((&settings).into()).unwrap();
+
+    let ScheduleTarget::Cli(target) = &mut job.target else {
+        unreachable!()
+    };
+    target.cli = info.kind;
+    target.cli_path.clear();
+    manager.upsert(None, job).unwrap();
+
+    let reopened = SchedulerManager::open(manager.repository.clone()).unwrap();
+    let state = reopened.snapshot().unwrap();
+    let target = state.schedules[0].input.target.cli().unwrap();
+    assert_eq!(
+        (
+            state.settings.default_cli,
+            target.cli_path.as_str(),
+            target.cli_options.as_ref()
+        ),
+        (
+            Some(info.kind),
+            executable_path.as_str(),
+            info.custom.as_ref()
+        )
+    );
+    assert!(reopened
+        .disconnect_custom_cli(id)
+        .unwrap_err()
+        .contains("먼저 취소"));
+    reopened
+        .action(state.schedules[0].id.clone(), "cancel")
+        .unwrap();
+    reopened.disconnect_custom_cli(id).unwrap();
+    assert_eq!(
+        (
+            reopened.current_settings().unwrap().default_cli,
+            Path::new(&executable_path).is_file()
+        ),
+        (None, true)
+    );
+}
+
+#[test]
+fn retrying_a_canceled_job_creates_a_new_run_and_preserves_its_history() {
+    let (directory, mut manager) = setup();
+    Arc::get_mut(&mut manager).unwrap().job_launcher = Arc::new(|_| Ok(()));
+    manager.upsert(None, input(directory.path())).unwrap();
+    let id = manager.snapshot().unwrap().schedules[0].id.clone();
+    manager.action(id.clone(), "cancel").unwrap();
+    let previous = manager.snapshot().unwrap().executions.remove(0);
+
+    manager.retry_execution(&previous.id).unwrap();
+    assert!(manager
+        .retry_execution(&previous.id)
+        .unwrap_err()
+        .contains("이미 실행 중"));
+    let saved = manager.repository.snapshot().unwrap();
+    let [original, retry] = saved.executions.as_slice() else {
+        panic!("취소 기록과 새 실행 기록이 있어야 합니다.");
+    };
+    assert_eq!(original, &previous);
+    assert_eq!(
+        (
+            retry.id == original.id,
+            retry.schedule_id.as_str(),
+            retry.prompt.as_ref(),
+            retry.status
+        ),
+        (
+            false,
+            id.as_str(),
+            previous.prompt.as_ref(),
+            ExecutionStatus::Launched
+        )
+    );
+}
+
+#[test]
+fn retrying_a_failed_job_preserves_the_failure_and_starts_another_attempt() {
+    let (directory, mut manager) = setup();
+    Arc::get_mut(&mut manager).unwrap().job_launcher = Arc::new(|_| Ok(()));
+    manager.upsert(None, input(directory.path())).unwrap();
+    let schedule_id = manager.snapshot().unwrap().schedules[0].id.clone();
+    manager.launch(&schedule_id, true).unwrap();
+    let id = manager.snapshot().unwrap().executions.remove(0).id;
+    let result = RunResult {
+        execution_id: id.clone(),
+        ended_at: Utc::now(),
+        desktop_input_sent: false,
+        exit_code: Some(7),
+        error: Some("CLI 오류".into()),
+    };
+    crate::storage::atomic(
+        &manager.repository.run_path(&id, "result").unwrap(),
+        &result,
+    )
+    .unwrap();
+    manager.tick(Utc::now(), false).unwrap();
+
+    manager.retry_execution(&id).unwrap();
+    let saved = manager.snapshot().unwrap();
+    assert_eq!(saved.executions[0].status, ExecutionStatus::Failed);
+    assert_eq!(saved.executions[0].exit_code, Some(7));
+    assert_eq!(saved.executions[1].status, ExecutionStatus::Launched);
+    assert_eq!(saved.executions[1].schedule_id, schedule_id);
+}
+
+#[test]
+fn older_cancellations_are_recorded_once_and_can_be_deleted() {
+    let (directory, manager) = setup();
+    manager.upsert(None, input(directory.path())).unwrap();
+    let mut schedules = manager.snapshot().unwrap().schedules;
+    schedules[0].status = ScheduleStatus::Canceled;
+    manager
+        .repository
+        .save("schedules.json", &schedules)
+        .unwrap();
+
+    let reopened = SchedulerManager::open(manager.repository.clone()).unwrap();
+    let entries = reopened.snapshot().unwrap().executions;
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].status, ExecutionStatus::Canceled);
+    let reopened = SchedulerManager::open(manager.repository.clone()).unwrap();
+    assert_eq!(reopened.snapshot().unwrap().executions, entries);
+    reopened.delete_execution(&entries[0].id).unwrap();
+    let reopened = SchedulerManager::open(manager.repository.clone()).unwrap();
+    assert!(reopened.snapshot().unwrap().executions.is_empty());
 }
 
 // 테스트 · dispatch due
@@ -252,6 +442,7 @@ fn store_update_fixture(
         id: "cli".into(),
         input: scheduled.clone(),
         status: ScheduleStatus::Pending,
+        cancellation_recorded: false,
     };
     scheduled.target = serde_json::from_value(serde_json::json!({
         "desktop": {
@@ -266,6 +457,7 @@ fn store_update_fixture(
         id: "legacy".into(),
         input: scheduled,
         status: ScheduleStatus::Pending,
+        cancellation_recorded: false,
     };
     let mut finished = desktop.clone();
     finished.id = "completed".into();
@@ -360,7 +552,9 @@ fn canceled_schedule_cannot_be_run_manually() {
     manager.action(id.clone(), "cancel").unwrap();
 
     assert!(manager.launch(&id, true).is_err());
-    assert!(manager.snapshot().unwrap().executions.is_empty());
+    let state = manager.snapshot().unwrap();
+    assert_eq!(state.executions.len(), 1);
+    assert_eq!(state.executions[0].status, ExecutionStatus::Canceled);
 }
 
 #[test]

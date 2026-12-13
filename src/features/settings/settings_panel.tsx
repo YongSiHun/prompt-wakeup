@@ -5,6 +5,7 @@ import { useAppStore } from "../../stores/app_store";
 import type { Settings } from "../../types";
 import { CliCatalog } from "../ai_clis/cli_catalog";
 import { AgentSelect } from "../ai_clis/cli_select";
+import { availableClis } from "../ai_clis/cli_service";
 import { QuickSetup } from "./quick_setup";
 
 // UI · 기본 환경 설정과 CLI 연결
@@ -29,8 +30,12 @@ function SettingsForm() {
   const [saved, setSaved] = useState(false);
   const { busy, error, run, clearError } = useOperation();
   const settings = { ...stored, ...changes };
+  const chosen = changes.default_cli;
+  if (chosen && !availableClis(clis).some((cli) => cli.kind === chosen)) {
+    settings.default_cli = stored.default_cli;
+  }
   const dirty = (Object.keys(changes) as (keyof Settings)[]).some(
-    (key) => changes[key] !== stored[key],
+    (key) => settings[key] !== stored[key],
   );
 
   // 입력 · 환경 설정 초안 필드 갱신

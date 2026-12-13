@@ -3,8 +3,11 @@ import { shallow } from "zustand/shallow";
 import { errorMessage } from "../lib/errors";
 import { tasks } from "../services/tasks";
 import type {
+  AgentId,
   CliInfo,
   CliKind,
+  CustomCli,
+  CustomCliId,
   ScheduleInput,
   Settings,
   Snapshot,
@@ -19,6 +22,7 @@ interface Store {
   loadingOlderExecutions: boolean;
   clis: CliInfo[];
   detecting: boolean;
+  cliScanRevision: number;
   detectionError: string | null;
   error: string | null;
   refresh: () => Promise<void>;
@@ -28,11 +32,16 @@ interface Store {
   saveSchedule: (id: string | null, input: ScheduleInput) => Promise<void>;
   changeSchedule: (id: string, action: "run" | "cancel") => Promise<void>;
   deleteExecution: (id: string) => Promise<void>;
+  retryExecution: (id: string) => Promise<void>;
   saveSettings: (settings: Settings) => Promise<void>;
   setError: (error: string | null) => void;
   registerCli: (kind: CliKind, path: string) => Promise<CliInfo>;
   installCli: (kind: CliKind, makeDefault?: boolean) => Promise<CliInfo>;
-  uninstallCli: (kind: CliKind) => Promise<void>;
+  registerCustomCli: (
+    id: CustomCliId | null,
+    cli: CustomCli,
+  ) => Promise<CliInfo>;
+  uninstallCli: (kind: AgentId) => Promise<void>;
 }
 
 let refreshRequest: Promise<void> | null = null;
@@ -137,13 +146,16 @@ async function discover() {
   try {
     const detected = await tasks.detectClis();
     const before = new Map(previous.map((cli) => [cli.kind, cli]));
-    useAppStore.setState(({ clis }) => {
-      // A manually saved path takes priority over a scan that was already running.
+    useAppStore.setState(({ clis, cliScanRevision }) => {
+      // Keep CLI changes made while this scan was running.
       const registered = clis.filter((cli) => before.get(cli.kind) !== cli);
       const merged = new Map(
         [...detected, ...registered].map((cli) => [cli.kind, cli]),
       );
-      return { clis: [...merged.values()] };
+      return {
+        clis: [...merged.values()],
+        cliScanRevision: cliScanRevision + 1,
+      };
     });
   } catch (cause) {
     useAppStore.setState({ detectionError: errorMessage(cause) });
@@ -202,7 +214,11 @@ async function installCli(kind: CliKind, makeDefault = false) {
   return cli;
 }
 
-async function uninstallCli(kind: CliKind) {
+async function registerCustomCli(id: CustomCliId | null, cli: CustomCli) {
+  return rememberCli(await tasks.registerCustomCli(id, cli));
+}
+
+async function uninstallCli(kind: AgentId) {
   rememberCli(await tasks.uninstallCli(kind));
   await refresh();
 }
@@ -214,6 +230,7 @@ export const useAppStore = create<Store>((set) => ({
   loadingOlderExecutions: false,
   clis: [],
   detecting: false,
+  cliScanRevision: 0,
   detectionError: null,
   error: null,
   refresh,
@@ -225,10 +242,12 @@ export const useAppStore = create<Store>((set) => ({
   changeSchedule,
   // 작업 · 실행 이력 삭제와 목록 갱신
   deleteExecution: (id) => perform(() => tasks.deleteExecution(id)),
+  retryExecution: (id) => perform(() => tasks.retryExecution(id)),
   // 설정 · 환경 설정 저장과 화면 갱신
   saveSettings: (settings) => perform(() => tasks.saveSettings(settings)),
   registerCli,
   installCli,
+  registerCustomCli,
   uninstallCli,
   // 오류 · 앱 공통 오류 갱신
   setError: (error) => set({ error }),

@@ -2,17 +2,29 @@ import { useState } from "react";
 import { AgentCatalog, AgentRow } from "../../components/agent_catalog";
 import { ConfirmButton } from "../../components/confirm_button";
 import { useAppStore } from "../../stores/app_store";
-import { cliKinds, type CliInfo, type CliKind } from "../../types";
+import {
+  cliKinds,
+  isCliKind,
+  type AgentValue,
+  type AgentId,
+  type CliInfo,
+} from "../../types";
 import { CliEditor } from "./cli_editor";
 import { CliReadiness } from "./cli_readiness";
-import { cliLabels } from "./cli_service";
+import { cliName } from "./cli_service";
 
 export function CliCatalog() {
   const clis = useAppStore((state) => state.clis);
   const detecting = useAppStore((state) => state.detecting);
+  const scanRevision = useAppStore((state) => state.cliScanRevision);
   const detectionError = useAppStore((state) => state.detectionError);
   const detect = useAppStore((state) => state.detect);
-  const [editing, setEditing] = useState<CliKind | "" | null>(null);
+  const [editing, setEditing] = useState<AgentValue | null>(null);
+  const editedCli = clis.find((cli) => cli.kind === editing);
+  const kinds = [
+    ...cliKinds,
+    ...clis.filter((cli) => cli.custom).map((cli) => cli.kind),
+  ];
   return (
     <>
       <AgentCatalog
@@ -22,10 +34,11 @@ export function CliCatalog() {
         onScan={() => void detect()}
         onAdd={() => setEditing("")}
       >
-        {cliKinds.map((kind) => (
+        {kinds.map((kind) => (
           <CliRow
             key={kind}
             kind={kind}
+            scanRevision={scanRevision}
             cli={clis.find((cli) => cli.kind === kind)}
             onEdit={() => setEditing(kind)}
           />
@@ -33,8 +46,9 @@ export function CliCatalog() {
       </AgentCatalog>
       {editing !== null && (
         <CliEditor
-          kind={editing || undefined}
-          path={clis.find((cli) => cli.kind === editing)?.executable_path}
+          kind={isCliKind(editing) ? editing : undefined}
+          path={editedCli?.executable_path}
+          customCli={editedCli?.custom ? editedCli : undefined}
           onClose={() => setEditing(null)}
         />
       )}
@@ -46,12 +60,14 @@ function CliRow({
   kind,
   cli,
   onEdit,
+  scanRevision,
 }: {
-  kind: CliKind;
+  kind: AgentId;
+  scanRevision: number;
   cli?: CliInfo;
   onEdit: () => void;
 }) {
-  const name = cliLabels[kind];
+  const name = cliName(kind, cli?.custom?.name);
   return (
     <AgentRow
       name={name}
@@ -60,25 +76,41 @@ function CliRow({
       detail={cli?.available ? cli.version : cli?.validation_error}
       onConfigure={onEdit}
       secondaryAction={
-        cli?.managed_install && (
-          <ConfirmButton
-            label="설치 제거"
-            ariaLabel={name + " 설치 제거"}
-            name={name}
-            dialogTitle="CLI 설치를 제거할까요?"
-            description="PromptWakeup에서 설치한 CLI를 제거합니다. 이 CLI를 쓰는 예약은 먼저 변경해 주세요."
-            onConfirm={() => useAppStore.getState().uninstallCli(kind)}
-          />
+        (cli?.managed_install || cli?.executable_path) && (
+          <CliRemoval cli={cli} name={name} />
         )
       }
     >
-      {cli?.available && (
+      {cli?.available && isCliKind(kind) && (
         <CliReadiness
-          key={cli.executable_path}
+          key={cli.executable_path + ":" + scanRevision}
           kind={kind}
           path={cli.executable_path}
         />
       )}
     </AgentRow>
+  );
+}
+
+function CliRemoval({ cli, name }: { cli: CliInfo; name: string }) {
+  const action = cli.managed_install
+    ? {
+        label: "설치 제거",
+        dialogTitle: "CLI 설치를 제거할까요?",
+        description: "PromptWakeup에서 설치한 파일과 CLI 연결을 제거합니다.",
+      }
+    : {
+        label: "연결 해제",
+        dialogTitle: "CLI 연결을 해제할까요?",
+        description:
+          "설치 파일은 그대로 두고 PromptWakeup에서 연결을 해제합니다.",
+      };
+  return (
+    <ConfirmButton
+      {...action}
+      ariaLabel={name + " " + action.label}
+      name={name}
+      onConfirm={() => useAppStore.getState().uninstallCli(cli.kind)}
+    />
   );
 }

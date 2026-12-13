@@ -104,6 +104,43 @@ it("삭제된 예약의 실행 오류와 오류 번호도 표시한다", () => {
   expect(screen.getByText(/오류 번호 7/)).toBeTruthy();
 });
 
+it.each(["canceled", "failed"] as const)(
+  "%s 기록을 확인한 뒤 다시 실행한다",
+  async (status) => {
+    showRecord({ status, can_retry: true, ended_at: "2026-01-01T00:01:00Z" });
+    fireEvent.click(screen.getByRole("button", { name: "첫 작업 다시 실행" }));
+    const dialog = screen.getByRole("dialog", {
+      name: "이 작업을 다시 실행할까요?",
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "다시 실행" }));
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith("retry_execution", { id: "run-1" }),
+    );
+  },
+);
+
+it("Gemini의 알려진 두 경고만 실행 결과 미리보기에서 숨긴다", async () => {
+  vi.mocked(invoke).mockResolvedValueOnce(
+    makeOutput(
+      [
+        "Warning: 256-color support not detected. Using a terminal with at least 256-color support is recommended for a better visual experience.",
+        "Ripgrep is not available. Falling back to GrepTool.",
+        "Warning: 다른 경고",
+        "Gemini 실행 결과",
+      ].join("\r\n"),
+    ),
+  );
+  showRecord({
+    cli: "gemini",
+    status: "completed",
+    ended_at: "2026-01-01T00:01:00Z",
+  });
+  await screen.findByText(/Gemini 실행 결과/);
+  expect(screen.getByLabelText("첫 작업 실행 결과").textContent).toBe(
+    "Warning: 다른 경고\nGemini 실행 결과",
+  );
+});
+
 it("기록이 없으면 빈 상태를 표시한다", () => {
   render(<ExecutionList />);
   expect(

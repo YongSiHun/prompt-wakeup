@@ -1,5 +1,5 @@
 use crate::{
-    models::{CliKind, Settings},
+    models::{AgentId, CliKind, Settings},
     security::require,
     storage::Result,
 };
@@ -8,7 +8,7 @@ use std::path::Path;
 
 #[derive(Deserialize, Serialize)]
 pub struct Preferences {
-    default_cli: Option<CliKind>,
+    default_cli: Option<AgentId>,
     default_directory: String,
     theme: String,
     retention_days: u32,
@@ -31,7 +31,7 @@ impl SettingsService {
     // 설정 · 입력 검증과 CLI 연결 정보 보존
     pub fn update(previous: &Settings, input: Preferences) -> Result<Settings> {
         let next = Settings {
-            default_cli: input.default_cli,
+            default_cli: input.default_cli.filter(|&id| previous.cli_enabled(id)),
             default_directory: input.default_directory,
             theme: input.theme,
             retention_days: input.retention_days,

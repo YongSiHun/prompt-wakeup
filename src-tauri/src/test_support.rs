@@ -16,7 +16,8 @@ pub(crate) fn input(directory: &Path) -> ScheduleInput {
     ScheduleInput {
         name: "한글 예약".into(),
         target: ScheduleTarget::Cli(CliTarget {
-            cli: CliKind::Codex,
+            cli: CliKind::Codex.into(),
+            cli_options: None,
             cli_path: cli.to_string_lossy().into(),
             working_directory: directory.to_string_lossy().into(),
         }),

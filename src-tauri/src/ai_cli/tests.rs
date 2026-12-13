@@ -6,13 +6,12 @@ use crate::test_support::{cli_path, input};
 fn adapters_keep_prompts_out_of_arguments() {
     let directory = tempfile::tempdir().unwrap();
     let input = input(directory.path());
-    let path = cli_path(directory.path());
+    let target = input.target.cli().unwrap();
     let plans = CliKind::ALL.map(|kind| {
-        plan(
-            kind,
-            path.to_str().unwrap(),
-            directory.path().to_str().unwrap(),
-        )
+        plan(&CliTarget {
+            cli: kind.into(),
+            ..target.clone()
+        })
     });
     assert_adapter_arguments(&plans);
     for plan in plans {

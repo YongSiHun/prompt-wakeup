@@ -4,12 +4,16 @@ use crate::{
     storage::Result,
 };
 use chrono::{DateTime, Duration, Utc};
+use std::collections::HashSet;
 pub struct ScheduleService;
 impl ScheduleService {
     // 검증 · 입력 정책
     pub fn validate(input: &ScheduleInput) -> Result<()> {
         let target = SecurityValidator::input(input, true)?;
-        crate::ai_cli::version(&target.cli_path).map(|_| ())
+        if let AgentId::BuiltIn(_) = target.cli {
+            crate::ai_cli::version(&target.cli_path)?;
+        }
+        Ok(())
     }
     // 상태 · ID별 예약 저장
     pub fn upsert(
@@ -30,6 +34,7 @@ impl ScheduleService {
                     id: uuid::Uuid::new_v4().to_string(),
                     input,
                     status: ScheduleStatus::Pending,
+                    cancellation_recorded: false,
                 });
                 Ok(())
             }
@@ -61,7 +66,13 @@ impl ScheduleService {
             "실행 중인 작업은 변경할 수 없습니다.",
         )?;
         match action {
-            "cancel" => Self::cancel(schedule),
+            "cancel" => {
+                Self::cancel(schedule)?;
+                if let Some(record) = Self::record_cancellation(schedule, Utc::now()) {
+                    state.executions.push(record);
+                }
+                Ok(())
+            }
             "delete" => {
                 state.schedules.retain(|schedule| schedule.id != id);
                 Ok(())
@@ -78,6 +89,35 @@ impl ScheduleService {
         schedule.status = ScheduleStatus::Canceled;
         Ok(())
     }
+    pub fn record_cancellations(state: &mut Snapshot, now: DateTime<Utc>) {
+        let recorded: HashSet<_> = state
+            .executions
+            .iter()
+            .filter(|execution| execution.status == ExecutionStatus::Canceled)
+            .map(|execution| execution.schedule_id.as_str())
+            .collect();
+        let new_records: Vec<_> = state
+            .schedules
+            .iter_mut()
+            .filter_map(|schedule| {
+                let record = Self::record_cancellation(schedule, now)?;
+                (!recorded.contains(schedule.id.as_str())).then_some(record)
+            })
+            .collect();
+        state.executions.extend(new_records);
+    }
+
+    fn record_cancellation(schedule: &mut Schedule, now: DateTime<Utc>) -> Option<ExecutionRecord> {
+        if schedule.status != ScheduleStatus::Canceled
+            || schedule.cancellation_recorded
+            || !matches!(schedule.input.target, ScheduleTarget::Cli(_))
+        {
+            return None;
+        }
+        schedule.cancellation_recorded = true;
+        Some(ExecutionRecord::canceled(schedule, now))
+    }
+
     // A poll may have queued an ID just before the user modified or canceled it.
     pub fn launch_candidate(state: &Snapshot, id: &str, manual: bool) -> Result<Option<usize>> {
         let index = state

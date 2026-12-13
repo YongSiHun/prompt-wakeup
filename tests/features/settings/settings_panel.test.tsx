@@ -51,6 +51,26 @@ it("테마를 변경해도 아직 탐지되지 않은 기본 CLI를 보존한다
   });
 });
 
+it("기본 에이전트를 연결 해제하면 선택 안 함이 표시된다", async () => {
+  resetAppStore({ clis: [makeCli()] });
+  vi.mocked(invoke).mockImplementation(async (command) => {
+    if (command === "uninstall_cli")
+      return makeCli({ available: false, executable_path: "" });
+    if (command === "snapshot")
+      return makeSnapshot({ settings: makeSettings({ default_cli: null }) });
+    return { auth: "signed_in", directory_issue: null };
+  });
+  render(<SettingsPanel />);
+  fireEvent.click(screen.getByRole("button", { name: "Codex CLI 연결 해제" }));
+  const dialog = screen.getByRole("dialog", { name: "CLI 연결을 해제할까요?" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "연결 해제" }));
+
+  const select = screen.getByLabelText("기본 AI 에이전트") as HTMLSelectElement;
+  await waitFor(() =>
+    expect(select.selectedOptions[0]?.text).toBe("선택 안 함"),
+  );
+});
+
 it("기본값을 비운 설정은 사용 가능한 CLI만 선택할 수 있다", () => {
   useAppStore.setState({
     data: makeSnapshot({ settings: makeSettings({ default_cli: null }) }),

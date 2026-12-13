@@ -4,7 +4,7 @@ import { Modal, ModalCancelButton } from "../../components/modal";
 import { SetupProgress } from "../../components/setup_progress";
 import { useOperation } from "../../hooks/use_operation";
 import { useAppStore } from "../../stores/app_store";
-import { cliKinds, type CliInfo, type CliKind } from "../../types";
+import { cliKinds, isCliKind, type CliInfo, type CliKind } from "../../types";
 import { CliInstallLinks } from "../ai_clis/cli_install_links";
 import { CliReadiness } from "../ai_clis/cli_readiness";
 import { cliLabels } from "../ai_clis/cli_service";
@@ -27,9 +27,10 @@ export function QuickSetup() {
 }
 
 function QuickSetupDialog({ onClose }: { onClose: () => void }) {
-  const [kind, setKind] = useState<CliKind>(
-    () => useAppStore.getState().data?.settings.default_cli ?? "codex",
-  );
+  const [kind, setKind] = useState<CliKind>(() => {
+    const saved = useAppStore.getState().data?.settings.default_cli ?? "";
+    return isCliKind(saved) ? saved : "codex";
+  });
   const [connected, setConnected] = useState<CliInfo | null>(null);
   const available = useAppStore((state) =>
     state.clis.some((cli) => cli.kind === kind && cli.available),
@@ -72,13 +73,9 @@ function QuickSetupDialog({ onClose }: { onClose: () => void }) {
         {connected && (
           <>
             <p role="status">
-              {cliLabels[connected.kind]}를 기본 AI 에이전트로 연결했습니다.
+              {cliLabels[kind]}를 기본 AI 에이전트로 연결했습니다.
             </p>
-            <CliReadiness
-              kind={connected.kind}
-              path={connected.executable_path}
-              setup
-            />
+            <CliReadiness kind={kind} path={connected.executable_path} setup />
           </>
         )}
         {error && (

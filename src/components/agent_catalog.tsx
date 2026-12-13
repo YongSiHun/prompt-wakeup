@@ -23,12 +23,12 @@ export function AgentCatalog({
         <div className="actions">
           <button
             type="button"
-            title="이 기기에 설치된 에이전트를 다시 찾습니다."
-            aria-label={title + " 다시 찾기"}
+            title="CLI 설치 경로와 로그인 상태를 새로고침합니다."
+            aria-label={title + " 새로고침"}
             disabled={scanning}
             onClick={onScan}
           >
-            {scanning ? "찾는 중…" : "다시 찾기"}
+            {scanning ? "새로고침 중…" : "새로고침"}
           </button>
           <button
             type="button"

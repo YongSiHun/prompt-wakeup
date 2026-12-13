@@ -24,6 +24,7 @@ fn prepare(repository: &StorageRepository, input: ScheduleInput) -> String {
         id: uuid::Uuid::new_v4().to_string(),
         input,
         status: ScheduleStatus::Pending,
+        cancellation_recorded: false,
     };
     let id = uuid::Uuid::new_v4().to_string();
     ExecutionService::prepare(repository, &schedule, &id).unwrap();
@@ -41,6 +42,37 @@ fn noninteractive_stdin_preserves_unicode_quotes_newlines() {
     );
     assert!(!directory.path().join("bad").exists());
 }
+#[test]
+fn custom_cli_receives_its_arguments_and_prompt() {
+    let (directory, repository, mut input) = fixture(0);
+    let ScheduleTarget::Cli(target) = &mut input.target else {
+        unreachable!()
+    };
+    target.cli = AgentId::Custom(uuid::Uuid::new_v4());
+    let arguments = vec!["--run".to_string(), "two words".to_string()];
+    target.cli_options = Some(CustomCliOptions {
+        name: "직접 연결한 CLI".into(),
+        arguments: arguments.clone(),
+    });
+    std::fs::write(
+        directory.path().join("fixture.cjs"),
+        "require('fs').writeFileSync('arguments.json', JSON.stringify(process.argv.slice(2))); process.stdin.pipe(require('fs').createWriteStream('received.txt'));",
+    ).unwrap();
+
+    let id = prepare(&repository, input.clone());
+    run_job_at(&repository, &id).unwrap();
+    let result = ExecutionService::result(&repository, &id).unwrap().unwrap();
+    assert_eq!(result.exit_code, Some(0));
+    let actual: Vec<String> =
+        serde_json::from_slice(&std::fs::read(directory.path().join("arguments.json")).unwrap())
+            .unwrap();
+    assert_eq!(actual, arguments);
+    assert_eq!(
+        std::fs::read_to_string(directory.path().join("received.txt")).unwrap(),
+        input.prompt.as_ref()
+    );
+}
+
 #[test]
 // 테스트 · nonzero exit is recorded without retry
 fn nonzero_exit_is_recorded_without_retry() {

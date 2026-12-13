@@ -9,6 +9,19 @@ import { ExecutionFile } from "./execution_file";
 import { ExecutionPrompt } from "./execution_prompt";
 import { useExecutionOutput } from "./use_execution_output";
 
+const geminiWarnings = new Set([
+  "Warning: 256-color support not detected. Using a terminal with at least 256-color support is recommended for a better visual experience.",
+  "Ripgrep is not available. Falling back to GrepTool.",
+]);
+
+function displayedOutput(record: ExecutionRecord, output: string | null) {
+  if (!output || !("cli" in record) || record.cli !== "gemini") return output;
+  return output
+    .split(/\r?\n/)
+    .filter((line) => !geminiWarnings.has(line.trim()))
+    .join("\n");
+}
+
 // UI · 실행 이력 요약과 상세 전환
 export const ExecutionTerminal = memo(function ExecutionTerminal({
   record,
@@ -62,7 +75,7 @@ function ExecutionDetails({ record }: { record: ExecutionRecord }) {
   return (
     <div className="execution-details">
       {record.error && <p className="notice error">{record.error}</p>}
-      <ExecutionOutput record={record} />
+      {record.status !== "canceled" && <ExecutionOutput record={record} />}
       <ExecutionPrompt id={record.id} name={record.name} />
       <ExecutionFooter record={record} />
     </div>
@@ -108,7 +121,7 @@ function ExecutionOutput({ record }: { record: ExecutionRecord }) {
             view.scrollHeight - view.scrollTop - view.clientHeight < 32;
         }}
       >
-        {output || emptyMessage}
+        {displayedOutput(record, output) || emptyMessage}
       </pre>
       {error && (
         <div role="alert" className="notice error">
@@ -144,21 +157,38 @@ function ExecutionFooter({ record }: { record: ExecutionRecord }) {
   return (
     <footer className="execution-footer">
       <div className="hint">
-        종료 시간{" "}
+        {record.status === "canceled" ? "기록 시간" : "종료 시간"}{" "}
         <time dateTime={record.ended_at}>{formatTime(record.ended_at)}</time>
         {record.exit_code !== null && record.exit_code !== 0 && (
           <span> · 오류 번호 {record.exit_code}</span>
         )}
       </div>
-      <ConfirmButton
-        label="삭제"
-        dialogTitle="실행 기록을 삭제할까요?"
-        confirmLabel="기록 삭제"
-        ariaLabel={record.name + " 실행 기록 삭제"}
-        name={record.name}
-        description="실행 기록과 저장된 결과 파일을 함께 삭제합니다."
-        onConfirm={() => useAppStore.getState().deleteExecution(record.id)}
-      />
+      <div className="actions">
+        {record.can_retry && <RetryExecutionButton record={record} />}
+        <ConfirmButton
+          label="삭제"
+          dialogTitle="실행 기록을 삭제할까요?"
+          confirmLabel="기록 삭제"
+          ariaLabel={record.name + " 실행 기록 삭제"}
+          name={record.name}
+          description="실행 기록과 저장된 결과 파일을 함께 삭제합니다."
+          onConfirm={() => useAppStore.getState().deleteExecution(record.id)}
+        />
+      </div>
     </footer>
+  );
+}
+
+function RetryExecutionButton({ record }: { record: ExecutionRecord }) {
+  return (
+    <ConfirmButton
+      label="다시 실행"
+      dialogTitle="이 작업을 다시 실행할까요?"
+      ariaLabel={record.name + " 다시 실행"}
+      name={record.name}
+      description="저장된 요청으로 작업을 지금 실행합니다."
+      destructive={false}
+      onConfirm={() => useAppStore.getState().retryExecution(record.id)}
+    />
   );
 }

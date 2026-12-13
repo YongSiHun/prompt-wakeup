@@ -39,8 +39,10 @@ impl SchedulerManager {
         let original = repository.snapshot()?;
         SettingsService::validate(&original.settings)?;
         let mut state = original.clone();
-        poll::recover(&mut state, Utc::now());
+        let now = Utc::now();
+        poll::recover(&mut state, now);
         retire_desktop_schedules(&mut state);
+        ScheduleService::record_cancellations(&mut state, now);
         repository.save_changes(&original, &state)?;
         repository.key(true)?;
         Ok(Arc::new(Self {
@@ -82,11 +84,27 @@ impl SchedulerManager {
         Ok(())
     }
     // 상태 · ID별 예약 저장
-    pub fn upsert(&self, id: Option<String>, input: ScheduleInput) -> Result<()> {
+    pub fn upsert(&self, id: Option<String>, mut input: ScheduleInput) -> Result<()> {
+        let ScheduleTarget::Cli(target) = &mut input.target else {
+            return Err("이 버전에서는 CLI 에이전트만 사용할 수 있습니다.".into());
+        };
+        target.cli_options = None;
+        if let AgentId::Custom(custom_id) = target.cli {
+            let cli = self
+                .lock()?
+                .settings
+                .custom_clis
+                .get(&custom_id)
+                .cloned()
+                .ok_or("설정에서 이 AI 에이전트를 다시 연결해 주세요.")?;
+            target.cli_path = cli.executable_path;
+            target.cli_options = Some(cli.options);
+        }
         ScheduleService::validate(&input)?;
         self.edit_state(|state| {
             let target = input.target.cli()?;
-            ai_cli::validate_identity(target.cli, &target.cli_path)?;
+            require_cli_connection(&state.settings, target)?;
+            ai_cli::validate_target(target)?;
             ScheduleService::upsert(state, id, input)
         })
     }
@@ -128,13 +146,14 @@ impl SchedulerManager {
     pub fn register_cli(&self, kind: CliKind, path: String) -> Result<CliInfo> {
         let root = &self.repository.root;
         let _operation = ai_cli::lock_installation(root, kind)?;
-        self.save_cli_connection(ai_cli::inspect(kind, path), false)
+        self.save_cli_connection(kind, ai_cli::inspect(kind, path), false)
     }
 
     pub fn install_cli(&self, kind: CliKind, make_default: bool) -> Result<CliInfo> {
         let root = &self.repository.root;
         let _operation = ai_cli::lock_installation(root, kind)?;
         let mut settings = self.current_settings()?;
+        settings.disconnected_clis.remove(&kind);
         let mut existing = ai_cli::detect_one(kind, &settings);
         if !existing.available && settings.custom_cli_paths.remove(kind.name()).is_some() {
             existing = ai_cli::detect_one(kind, &settings);
@@ -144,7 +163,44 @@ impl SchedulerManager {
         } else {
             ai_cli::install_cli(root, kind)?
         };
-        self.save_cli_connection(info, make_default)
+        self.save_cli_connection(kind, info, make_default)
+    }
+
+    pub fn register_custom_cli(
+        &self,
+        id: Option<uuid::Uuid>,
+        mut cli: CustomCli,
+    ) -> Result<CliInfo> {
+        cli.options.name = cli.options.name.trim().into();
+        cli.executable_path = cli.executable_path.trim().into();
+        let assigned = id.unwrap_or_else(uuid::Uuid::new_v4);
+        let info = ai_cli::inspect_custom(assigned, &cli);
+        if let Some(error) = info.validation_error.as_ref() {
+            return Err(error.clone());
+        }
+        self.update_settings(|previous| {
+            require(
+                id.is_none() || previous.custom_clis.contains_key(&assigned),
+                "수정할 에이전트를 찾을 수 없습니다.",
+            )?;
+            let mut settings = previous.clone();
+            settings.custom_clis.insert(assigned, cli);
+            Ok(settings)
+        })?;
+        Ok(info)
+    }
+
+    pub fn disconnect_custom_cli(&self, id: uuid::Uuid) -> Result<CliInfo> {
+        let agent = AgentId::Custom(id);
+        self.edit_state(|state| {
+            require_unused_cli(&state.schedules, agent, None)?;
+            state.settings.custom_clis.remove(&id);
+            if state.settings.default_cli == Some(agent) {
+                state.settings.default_cli = None;
+            }
+            Ok(())
+        })?;
+        Ok(CliInfo::unavailable(agent))
     }
 
     pub fn uninstall_cli(&self, kind: CliKind) -> Result<CliInfo> {
@@ -152,12 +208,13 @@ impl SchedulerManager {
         let _operation = ai_cli::lock_installation(root, kind)?;
         let prefix = ai_cli::installation_prefix(root, kind);
         let mut state = self.lock()?;
-        require(
-            !state.schedules.iter().any(|schedule| uses_installation(schedule, &prefix)),
-            "이 CLI를 사용하는 예약이 있습니다. 예약의 에이전트를 변경하거나 실행이 끝난 뒤 다시 시도하세요.",
-        )?;
+        require_unused_cli(&state.schedules, kind.into(), Some(&prefix))?;
         let mut settings = state.settings.clone();
-        forget_removed_cli(&mut settings, kind, &prefix);
+        settings.custom_cli_paths.remove(kind.name());
+        settings.disconnected_clis.insert(kind);
+        if settings.default_cli == Some(kind.into()) {
+            settings.default_cli = None;
+        }
         let removed = ai_cli::uninstall(root, kind, || {
             if settings != state.settings {
                 self.repository.save("settings.json", &settings)?;
@@ -167,13 +224,15 @@ impl SchedulerManager {
         })?;
         drop(state);
         drop(removed);
-        Ok(ai_cli::with_installation(
-            root,
-            ai_cli::detect_one(kind, &settings),
-        ))
+        Ok(ai_cli::detect_one(kind, &settings))
     }
 
-    fn save_cli_connection(&self, info: CliInfo, make_default: bool) -> Result<CliInfo> {
+    fn save_cli_connection(
+        &self,
+        kind: CliKind,
+        info: CliInfo,
+        make_default: bool,
+    ) -> Result<CliInfo> {
         if let Some(error) = &info.validation_error {
             return Err(error.clone());
         }
@@ -181,7 +240,8 @@ impl SchedulerManager {
             let mut settings = previous.clone();
             settings
                 .custom_cli_paths
-                .insert(info.kind.name().into(), info.executable_path.clone());
+                .insert(kind.name().into(), info.executable_path.clone());
+            settings.disconnected_clis.remove(&kind);
             if make_default {
                 settings.default_cli = Some(info.kind);
             }
@@ -205,34 +265,77 @@ impl SchedulerManager {
         let Some((schedule, execution_id)) = self.claim(id, manual)? else {
             return Ok(false);
         };
-        // Starting a process outside the lock lets the scheduler observe quick completions.
-        let result = ExecutionService::prepare(&self.repository, &schedule, &execution_id)
-            .and_then(|_| (self.job_launcher)(&execution_id));
-        self.finish_launch(id, &execution_id, &result)?;
-        result.map(|()| true)
+        self.start_claimed(&schedule, &execution_id)?;
+        Ok(true)
+    }
+
+    pub fn retry_execution(&self, id: &str) -> Result<()> {
+        let (schedule, execution_id) = self.claim_retry(id)?;
+        self.start_claimed(&schedule, &execution_id)
+    }
+
+    fn claim_retry(&self, id: &str) -> Result<(Schedule, String)> {
+        let guard = self.lock()?;
+        require(guard.active, "앱을 종료하는 중입니다.")?;
+        let execution = guard
+            .executions
+            .iter()
+            .find(|execution| execution.id == id)
+            .ok_or("실행 기록을 찾을 수 없습니다.")?;
+        require(
+            execution.retryable(),
+            "취소되거나 실패한 작업만 다시 실행할 수 있습니다.",
+        )?;
+        let index = guard
+            .schedules
+            .iter()
+            .position(|schedule| schedule.id == execution.schedule_id)
+            .ok_or("이 실행의 예약 정보를 찾을 수 없습니다.")?;
+        let mut schedule = guard.schedules[index].clone();
+        prepare_retry(&guard.settings, &mut schedule, execution)?;
+        let execution_id = self.record_launch(guard, index, &schedule)?;
+        Ok((schedule, execution_id))
+    }
+
+    fn start_claimed(&self, schedule: &Schedule, execution_id: &str) -> Result<()> {
+        // The scheduler can observe quick completions while the worker starts.
+        let result = ExecutionService::prepare(&self.repository, schedule, execution_id)
+            .and_then(|_| (self.job_launcher)(execution_id));
+        self.finish_launch(&schedule.id, execution_id, &result)?;
+        result
     }
 
     // 실행 · 예약 선점과 이력 저장
     fn claim(&self, id: &str, manual: bool) -> Result<Option<(Schedule, String)>> {
-        let mut guard = self.lock()?;
+        let guard = self.lock()?;
         let Some(index) = ScheduleService::launch_candidate(&guard, id, manual)? else {
             return Ok(None);
         };
-        let mut next = guard.clone();
-        let schedule = &mut next.schedules[index];
+        let schedule = guard.schedules[index].clone();
         schedule.input.target.cli()?;
-        let selected = schedule.clone();
-        schedule.status = ScheduleStatus::Launching;
-        let execution = ExecutionRecord::new(&selected);
+        let execution_id = self.record_launch(guard, index, &schedule)?;
+        Ok(Some((schedule, execution_id)))
+    }
+
+    fn record_launch(
+        &self,
+        mut guard: MutexGuard<'_, Snapshot>,
+        index: usize,
+        selected: &Schedule,
+    ) -> Result<String> {
+        let mut next = guard.clone();
+        next.schedules[index].status = ScheduleStatus::Launching;
+        next.schedules[index].input.target = selected.input.target.clone();
+        let execution = ExecutionRecord::new(selected);
         let execution_id = execution.id.clone();
         next.executions.push(execution);
         if let Err(error) = self.persist(&guard, &next) {
-            record_save_failure(&mut next, id, &execution_id, &error)?;
+            record_save_failure(&mut next, &selected.id, &execution_id, &error)?;
             *guard = next;
             return Err(error);
         }
         *guard = next;
-        Ok(Some((selected, execution_id)))
+        Ok(execution_id)
     }
     // 상태 · 래퍼 시작 결과 반영
     fn finish_launch(&self, id: &str, execution_id: &str, result: &Result<()>) -> Result<()> {
@@ -315,15 +418,87 @@ fn retire_desktop_schedules(state: &mut Snapshot) {
     }
 }
 
-fn uses_installation(schedule: &Schedule, prefix: &Path) -> bool {
-    if schedule.status != ScheduleStatus::Pending && !schedule.status.is_running() {
-        return false;
+fn prepare_retry(
+    settings: &Settings,
+    schedule: &mut Schedule,
+    execution: &ExecutionRecord,
+) -> Result<()> {
+    require(
+        !schedule.status.is_running(),
+        "이미 실행 중인 작업입니다. 실행이 끝난 뒤 다시 시도하세요.",
+    )?;
+    let ScheduleTarget::Cli(target) = &mut schedule.input.target else {
+        return Err("CLI 에이전트만 다시 실행할 수 있습니다.".into());
+    };
+    require(
+        settings.cli_enabled(target.cli),
+        "설정에서 이 AI 에이전트를 다시 연결해 주세요.",
+    )?;
+    match target.cli {
+        AgentId::BuiltIn(kind) => {
+            if let Some(path) = settings.custom_cli_paths.get(kind.name()) {
+                target.cli_path.clone_from(path);
+            }
+        }
+        AgentId::Custom(id) => {
+            let cli = settings
+                .custom_clis
+                .get(&id)
+                .ok_or("에이전트 연결을 찾을 수 없습니다.")?;
+            target.cli_path.clone_from(&cli.executable_path);
+            target.cli_options = Some(cli.options.clone());
+        }
     }
-    schedule
-        .input
-        .target
-        .cli()
-        .is_ok_and(|target| is_inside_installation(&target.cli_path, prefix))
+    if let Some(prompt) = &execution.prompt {
+        schedule.input.prompt = prompt.clone();
+    }
+    Ok(())
+}
+
+fn require_cli_connection(settings: &Settings, target: &CliTarget) -> Result<()> {
+    require(
+        settings.cli_enabled(target.cli),
+        "설정에서 이 AI 에이전트를 다시 연결해 주세요.",
+    )?;
+    if let AgentId::Custom(id) = target.cli {
+        let matches = settings.custom_clis.get(&id).is_some_and(|cli| {
+            cli.executable_path == target.cli_path
+                && Some(&cli.options) == target.cli_options.as_ref()
+        });
+        require(
+            matches,
+            "에이전트 설정이 바뀌었습니다. 예약을 다시 저장해 주세요.",
+        )?;
+    }
+    Ok(())
+}
+
+fn require_unused_cli(schedules: &[Schedule], agent: AgentId, prefix: Option<&Path>) -> Result<()> {
+    let pending = schedules
+        .iter()
+        .filter(|schedule| schedule.status == ScheduleStatus::Pending)
+        .any(|schedule| {
+            schedule.input.target.cli().is_ok_and(|target| {
+                target.cli == agent
+                    || prefix.is_some_and(|path| is_inside_installation(&target.cli_path, path))
+            })
+        });
+    require(
+        !pending,
+        "이 에이전트를 사용하는 대기 중인 예약이 있습니다. 해당 예약을 먼저 취소해 주세요.",
+    )?;
+    let running = schedules
+        .iter()
+        .filter(|schedule| schedule.status.is_running())
+        .any(|schedule| {
+            schedule.input.target.cli().is_ok_and(|target| {
+                prefix.is_some_and(|path| is_inside_installation(&target.cli_path, path))
+            })
+        });
+    require(
+        !running,
+        "이 에이전트의 작업이 실행 중입니다. 실행이 끝난 뒤 다시 시도하세요.",
+    )
 }
 
 fn is_inside_installation(path: &str, prefix: &Path) -> bool {
@@ -334,19 +509,6 @@ fn is_inside_installation(path: &str, prefix: &Path) -> bool {
                 .canonicalize()
                 .is_ok_and(|folder| actual.starts_with(folder))
         })
-}
-
-fn forget_removed_cli(settings: &mut Settings, kind: CliKind, prefix: &Path) {
-    if settings
-        .custom_cli_paths
-        .get(kind.name())
-        .is_some_and(|path| is_inside_installation(path, prefix))
-    {
-        settings.custom_cli_paths.remove(kind.name());
-        if settings.default_cli == Some(kind) {
-            settings.default_cli = None;
-        }
-    }
 }
 
 // 상태 · 주기 변경 감지

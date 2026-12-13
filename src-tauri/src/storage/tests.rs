@@ -142,7 +142,7 @@ fn legacy_cli_selection_is_preserved() {
     use crate::models::{CliKind, Settings};
 
     let legacy: Settings = serde_json::from_str(r#"{"default_cli":"claude"}"#).unwrap();
-    assert_eq!(legacy.default_cli, Some(CliKind::Claude));
+    assert_eq!(legacy.default_cli, Some(CliKind::Claude.into()));
 }
 
 #[cfg(windows)]
@@ -190,6 +190,7 @@ fn execution_prompt_survives_schedule_changes_and_repository_reopen() {
         id: uuid::Uuid::new_v4().to_string(),
         input: crate::test_support::input(directory.path()),
         status: ScheduleStatus::Pending,
+        cancellation_recorded: false,
     };
     let original = schedule.input.prompt.clone();
     let record = ExecutionRecord::new(&schedule);
@@ -213,6 +214,7 @@ fn legacy_execution_without_prompt_still_loads() {
         id: uuid::Uuid::new_v4().to_string(),
         input: crate::test_support::input(directory.path()),
         status: ScheduleStatus::Pending,
+        cancellation_recorded: false,
     };
     let mut legacy = serde_json::to_value(ExecutionRecord::new(&schedule)).unwrap();
     legacy.as_object_mut().unwrap().remove("prompt");

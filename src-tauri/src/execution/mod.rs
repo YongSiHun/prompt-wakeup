@@ -74,7 +74,7 @@ fn capture_output(output: &File, id: &str, input: &ScheduleInput) -> RunResult {
 
 fn execute(input: &ScheduleInput, output: &File) -> Result<Option<i32>> {
     let target = SecurityValidator::input(input, false)?;
-    let plan = crate::ai_cli::plan(target.cli, &target.cli_path, &target.working_directory);
+    let plan = crate::ai_cli::plan(target);
     process::execute(plan, &input.prompt, output)
 }
 

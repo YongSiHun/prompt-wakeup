@@ -1,5 +1,5 @@
 import type { AgentValue, CliInfo } from "../../types";
-import { availableClis, cliLabels } from "./cli_service";
+import { availableClis, cliName } from "./cli_service";
 
 export function AgentSelect({
   clis,
@@ -23,11 +23,14 @@ export function AgentSelect({
     >
       <option value="">{emptyLabel}</option>
       {value && !options.some(({ kind }) => kind === value) && (
-        <option value={value}>{cliLabels[value]} · 저장된 선택</option>
+        <option value={value}>
+          {cliName(value, clis.find((cli) => cli.kind === value)?.custom?.name)}{" "}
+          · 저장된 선택
+        </option>
       )}
-      {options.map(({ kind }) => (
+      {options.map(({ kind, custom }) => (
         <option key={kind} value={kind}>
-          {cliLabels[kind]}
+          {cliName(kind, custom?.name)}
         </option>
       ))}
     </select>

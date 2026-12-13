@@ -12,6 +12,12 @@ pub async fn delete_execution(manager: ManagerState<'_>, id: String) -> Result<(
 }
 
 #[tauri::command]
+pub async fn retry_execution(manager: ManagerState<'_>, id: String) -> Result<()> {
+    let manager = manager.inner().clone();
+    blocking(move || manager.retry_execution(&id)).await
+}
+
+#[tauri::command]
 // IPC · 이력의 프롬프트 조회
 pub async fn execution_prompt(manager: ManagerState<'_>, id: String) -> Result<SavedPrompt> {
     let manager = manager.inner().clone();

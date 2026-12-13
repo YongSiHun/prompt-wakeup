@@ -3,7 +3,7 @@ import { DirectoryField } from "../../components/directory_field";
 import { Modal, ModalCancelButton } from "../../components/modal";
 import { useOperation } from "../../hooks/use_operation";
 import { useAppStore } from "../../stores/app_store";
-import type { Schedule } from "../../types";
+import { isCliKind, type Schedule } from "../../types";
 import { CliReadiness } from "../ai_clis/cli_readiness";
 import { AgentSelect } from "../ai_clis/cli_select";
 import { availableClis } from "../ai_clis/cli_service";
@@ -106,12 +106,14 @@ export function ScheduleForm({
               <code className="field-path" title={cliPath}>
                 {cliPath}
               </code>
-              <CliReadiness
-                key={cliPath}
-                kind={cli}
-                path={cliPath}
-                directory={draft.directory}
-              />
+              {isCliKind(cli) && (
+                <CliReadiness
+                  key={cliPath}
+                  kind={cli}
+                  path={cliPath}
+                  directory={draft.directory}
+                />
+              )}
             </>
           )}
           <label>

@@ -58,11 +58,12 @@ struct ExecutionSummary {
     status: ExecutionStatus,
     exit_code: Option<i32>,
     error: Option<String>,
+    can_retry: bool,
 }
 
-impl From<&ExecutionRecord> for ExecutionSummary {
+impl ExecutionSummary {
     // 변환 · 실행 이력 항목
-    fn from(execution: &ExecutionRecord) -> Self {
+    fn new(execution: &ExecutionRecord, schedules: &[Schedule]) -> Self {
         Self {
             id: execution.id.clone(),
             name: execution.name.clone(),
@@ -72,6 +73,10 @@ impl From<&ExecutionRecord> for ExecutionSummary {
             status: execution.status,
             exit_code: execution.exit_code,
             error: execution.error.clone(),
+            can_retry: execution.retryable()
+                && schedules
+                    .iter()
+                    .any(|schedule| schedule.id == execution.schedule_id),
         }
     }
 }
@@ -103,7 +108,7 @@ impl SchedulerManager {
                 .collect(),
             executions: state.executions[start..]
                 .iter()
-                .map(ExecutionSummary::from)
+                .map(|execution| ExecutionSummary::new(execution, &state.schedules))
                 .collect(),
             has_more_executions: start > 0,
             settings: Preferences::from(&state.settings),

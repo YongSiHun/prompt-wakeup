@@ -31,7 +31,7 @@ impl SecurityValidator {
         validate_content(input)?;
         let target = input.target.cli()?;
         validate_directory(&target.working_directory, &target.cli_path)?;
-        crate::ai_cli::validate_identity(target.cli, &target.cli_path)?;
+        crate::ai_cli::validate_target(target)?;
         require(
             !future || input.scheduled_at > Utc::now(),
             "지금보다 늦은 시간으로 예약하세요.",

@@ -50,14 +50,85 @@ it("설치가 감지되지 않아도 선택한 종류에 경로를 등록한다"
   expect(await screen.findByText("로그인을 확인했습니다.")).toBeTruthy();
 });
 
-it("재탐색 버튼이 탐색을 요청한다", () => {
+it("새로고침 버튼이 설치 탐지를 요청한다", () => {
   const detect = vi.fn();
   useAppStore.setState({ detect });
   render(<CliCatalog />);
   fireEvent.click(
-    screen.getByRole("button", { name: "CLI 에이전트 다시 찾기" }),
+    screen.getByRole("button", { name: "CLI 에이전트 새로고침" }),
   );
   expect(detect).toHaveBeenCalledOnce();
+});
+
+it("새로고침으로 경로가 같은 CLI의 로그인 상태도 확인한다", async () => {
+  const cli = makeCli();
+  let signedIn = false;
+  useAppStore.setState({ clis: [cli] });
+  vi.mocked(invoke).mockImplementation(async (command) => {
+    if (command === "detect_clis") return [cli];
+    if (command === "check_cli_setup")
+      return {
+        auth: signedIn ? "signed_in" : "login_required",
+        directory_issue: null,
+      };
+    throw new Error("Unexpected command " + command);
+  });
+  render(<CliCatalog />);
+  expect(await screen.findByText("로그인이 필요합니다.")).toBeTruthy();
+
+  signedIn = true;
+  fireEvent.click(
+    screen.getByRole("button", { name: "CLI 에이전트 새로고침" }),
+  );
+  expect(await screen.findByText("로그인을 확인했습니다.")).toBeTruthy();
+});
+
+it("직접 입력으로 이름, 경로, 실행 인수를 등록한다", async () => {
+  const cli = makeCli({
+    kind: "6ed7fc0f-72eb-4803-828c-865a4d5cf128",
+    executable_path: "C:/tools/agent.exe",
+    custom: { name: "팀 CLI", arguments: ["--headless", "two words"] },
+  });
+  vi.mocked(invoke).mockResolvedValue(cli);
+  render(<CliCatalog />);
+  fireEvent.click(
+    screen.getByRole("button", { name: "CLI 에이전트 직접 연결" }),
+  );
+  fireEvent.change(screen.getByLabelText("AI 에이전트"), {
+    target: { value: "custom" },
+  });
+  fireEvent.change(screen.getByLabelText("에이전트 이름"), {
+    target: { value: "팀 CLI" },
+  });
+  fireEvent.change(screen.getByLabelText("파일 위치"), {
+    target: { value: cli.executable_path },
+  });
+  fireEvent.change(screen.getByLabelText("실행 인수 (선택)"), {
+    target: { value: "--headless\ntwo words" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "연결하기" }));
+
+  expect(await screen.findByRole("heading", { name: "팀 CLI" })).toBeTruthy();
+  expect(invoke).toHaveBeenCalledWith("register_custom_cli", {
+    id: null,
+    cli: { ...cli.custom, executable_path: cli.executable_path },
+  });
+});
+
+it("대기 예약이 있을 때 연결 해제 확인 창에 취소 안내를 표시한다", async () => {
+  useAppStore.setState({ clis: [makeCli()] });
+  const error =
+    "이 에이전트를 사용하는 대기 중인 예약이 있습니다. 해당 예약을 먼저 취소해 주세요.";
+  vi.mocked(invoke).mockImplementation(async (command) => {
+    if (command === "uninstall_cli") throw new Error(error);
+    return { auth: "signed_in", directory_issue: null };
+  });
+  render(<CliCatalog />);
+  fireEvent.click(screen.getByRole("button", { name: "Codex CLI 연결 해제" }));
+  const dialog = screen.getByRole("dialog", { name: "CLI 연결을 해제할까요?" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "연결 해제" }));
+  expect((await within(dialog).findByRole("alert")).textContent).toBe(error);
+  expect(screen.getByText("C:/tools/codex.exe")).toBeTruthy();
 });
 
 it("확인에 실패한 경로와 수정 동작을 해당 CLI에 표시한다", () => {
@@ -135,7 +206,7 @@ it("CLI를 설치해 연결한 뒤 로그인 여부를 확인한다", async () =
     await within(dialog).findByText("로그인을 확인했습니다."),
   ).toBeTruthy();
 });
-it("앱에서 설치한 CLI만 제거할 수 있고 제거 후 목록을 갱신한다", async () => {
+it("앱에서 설치한 CLI는 제거할 수 있고 외부 CLI는 연결을 해제할 수 있다", async () => {
   const installed = makeCli({ managed_install: true });
   const external = makeCli({ kind: "claude" });
   useAppStore.setState({ clis: [installed, external] });
@@ -150,8 +221,8 @@ it("앱에서 설치한 CLI만 제거할 수 있고 제거 후 목록을 갱신�
 
   render(<CliCatalog />);
   expect(
-    screen.queryByRole("button", { name: "Claude Code 설치 제거" }),
-  ).toBeNull();
+    screen.getByRole("button", { name: "Claude Code 연결 해제" }),
+  ).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Codex CLI 설치 제거" }));
   const confirmation = screen.getByRole("dialog", {
     name: "CLI 설치를 제거할까요?",

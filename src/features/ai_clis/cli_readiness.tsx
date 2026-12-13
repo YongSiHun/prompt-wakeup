@@ -14,6 +14,7 @@ const authMessages: Record<Auth, string> = {
   login_required: "로그인이 필요합니다.",
   login_expiring: "Claude 로그인 만료가 가까워요.",
   credentials_configured: "저장된 인증 정보가 있습니다.",
+  gemini_api_key_selected: "Gemini CLI에 API 키 인증이 설정되어 있습니다.",
   unverified: "로그인 상태를 확인할 수 없습니다.",
 };
 
@@ -179,6 +180,6 @@ function AuthNotice({
 
 function loginInstructions(kind: CliKind) {
   return kind === "gemini"
-    ? "열린 창에서 Google 계정 로그인을 선택하세요."
+    ? "열린 창에서 Gemini API 키 또는 조직 계정으로 인증하세요."
     : "열린 창에서 계정에 로그인하세요.";
 }

@@ -152,7 +152,7 @@ fn batch_command(path: &str, arguments: &[String]) -> Result<Command> {
 #[cfg(windows)]
 // 검증 · 셸 인자 허용 문자
 fn safe_argument(character: char) -> bool {
-    character.is_ascii_alphanumeric() || " -_@/".contains(character)
+    character.is_ascii_alphanumeric() || " -_@/.=:".contains(character)
 }
 fn prepend_search_directory(command: &mut Command, executable: &Path) -> Result<()> {
     let inherited = std::env::var_os("PATH").unwrap_or_default();
@@ -175,7 +175,8 @@ fn prepend_search_directory(command: &mut Command, executable: &Path) -> Result<
 pub fn inspect(kind: CliKind, path: String) -> CliInfo {
     let result = validate_identity(kind, &path).and_then(|_| version(&path));
     CliInfo {
-        kind,
+        kind: kind.into(),
+        custom: None,
         executable_path: path,
         available: result.is_ok(),
         managed_install: false,
@@ -199,56 +200,116 @@ pub fn detect(root: &Path, settings: &Settings) -> Vec<CliInfo> {
                     worker.join().unwrap_or_else(|_| detection_failure(kind)),
                 )
             })
+            .chain(
+                settings
+                    .custom_clis
+                    .iter()
+                    .map(|(&id, cli)| inspect_custom(id, cli)),
+            )
             .collect()
     })
 }
+
+pub fn inspect_custom(id: uuid::Uuid, cli: &CustomCli) -> CliInfo {
+    let error = validate_custom(&cli.executable_path, &cli.options).err();
+    CliInfo {
+        kind: AgentId::Custom(id),
+        custom: Some(cli.options.clone()),
+        executable_path: cli.executable_path.clone(),
+        available: error.is_none(),
+        managed_install: false,
+        version: None,
+        validation_error: error,
+    }
+}
+
+pub fn validate_target(target: &CliTarget) -> Result<()> {
+    match target.cli {
+        AgentId::BuiltIn(kind) => validate_identity(kind, &target.cli_path),
+        AgentId::Custom(_) => {
+            let options = target
+                .cli_options
+                .as_ref()
+                .ok_or("직접 연결한 CLI의 설정을 찾을 수 없습니다.")?;
+            validate_custom(&target.cli_path, options)
+        }
+    }
+}
+
+fn validate_custom(path: &str, options: &CustomCliOptions) -> Result<()> {
+    require(
+        !options.name.trim().is_empty() && options.name.chars().count() <= 100,
+        "에이전트 이름을 100자 이하로 입력해 주세요.",
+    )?;
+    require(
+        options.arguments.len() <= 64
+            && options.arguments.iter().map(String::len).sum::<usize>() <= 7000
+            && options
+                .arguments
+                .iter()
+                .all(|value| !value.contains(['\0', '\r', '\n'])),
+        "실행 인수는 줄마다 하나씩, 64개 이하로 입력해 주세요.",
+    )?;
+    #[cfg(windows)]
+    require(
+        ["exe", "cmd", "bat"].iter().any(|extension| {
+            Path::new(path)
+                .extension()
+                .is_some_and(|value| value.eq_ignore_ascii_case(extension))
+        }),
+        "Windows에서는 .exe, .cmd 또는 .bat 실행 파일을 선택해 주세요.",
+    )?;
+    command(path, &options.arguments).map(|_| ())
+}
+
 // CLI · 사용자 설정 우선 탐지
 pub(crate) fn with_installation(root: &Path, mut info: CliInfo) -> CliInfo {
-    info.managed_install = install::present(root, info.kind);
+    if let AgentId::BuiltIn(kind) = info.kind {
+        info.managed_install = install::present(root, kind);
+    }
     info
 }
 
 pub(crate) fn detect_one(kind: CliKind, settings: &Settings) -> CliInfo {
-    let path = settings
-        .custom_cli_paths
-        .get(kind.name())
-        .cloned()
-        .or_else(|| find(kind.name()))
-        .unwrap_or_default();
+    let path = if settings.disconnected_clis.contains(&kind) {
+        String::new()
+    } else {
+        settings
+            .custom_cli_paths
+            .get(kind.name())
+            .cloned()
+            .or_else(|| find(kind.name()))
+            .unwrap_or_default()
+    };
     if path.is_empty() {
-        return CliInfo {
-            kind,
-            executable_path: path,
-            available: false,
-            managed_install: false,
-            version: None,
-            validation_error: None,
-        };
+        return CliInfo::unavailable(kind.into());
     }
     inspect(kind, path)
 }
 // CLI · 탐지 실패 결과
 fn detection_failure(kind: CliKind) -> CliInfo {
     CliInfo {
-        kind,
-        executable_path: String::new(),
-        available: false,
-        managed_install: false,
-        version: None,
         validation_error: Some("CLI 에이전트 찾기가 중단됐습니다. 다시 찾아 주세요.".into()),
+        ..CliInfo::unavailable(kind.into())
     }
 }
 // CLI · 종류별 실행 인자 구성
-pub fn plan(cli: CliKind, path: &str, directory: &str) -> LaunchPlan {
-    let arguments = match cli {
-        CliKind::Codex => vec!["exec".into(), "-".into()],
-        CliKind::Claude => vec!["-p".into()],
-        CliKind::Gemini => vec!["-p".into(), "Execute the task supplied on stdin".into()],
+pub fn plan(target: &CliTarget) -> LaunchPlan {
+    let arguments = match target.cli {
+        AgentId::BuiltIn(CliKind::Codex) => vec!["exec".into(), "-".into()],
+        AgentId::BuiltIn(CliKind::Claude) => vec!["-p".into()],
+        AgentId::BuiltIn(CliKind::Gemini) => {
+            vec!["-p".into(), "Execute the task supplied on stdin".into()]
+        }
+        AgentId::Custom(_) => target
+            .cli_options
+            .as_ref()
+            .map_or_else(Vec::new, |options| options.arguments.clone()),
     };
     LaunchPlan {
-        executable: path.to_owned(),
+        executable: target.cli_path.clone(),
         arguments,
-        working_directory: directory.to_owned(),
+        working_directory: target.working_directory.clone(),
     }
 }
 

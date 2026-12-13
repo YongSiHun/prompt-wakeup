@@ -57,6 +57,7 @@ export function makeExecution(
     status: "launched",
     exit_code: null,
     error: null,
+    can_retry: false,
     ...overrides,
   };
 }

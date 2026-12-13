@@ -1025,35 +1025,50 @@ button.help-trigger[aria-expanded="true"] {
   min-width: 0;
 }
 
+.cli-arguments {
+  display: grid;
+  gap: 6px;
+}
+
 .setup-options > .guided-button {
   justify-self: start;
 }
 
-.guide-intro {
-  max-inline-size: 62ch;
-  color: var(--muted);
+.guide-page {
+  gap: clamp(20px, 4vw, 32px);
 }
 
 .guide-section {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
   align-items: start;
-  gap: 18px 26px;
-  padding: clamp(14px, 3vw, 24px);
+  gap: clamp(20px, 4vw, 40px);
+  padding: clamp(20px, 4vw, 32px);
 }
 
 .guide-instructions {
   display: grid;
   justify-items: start;
-  gap: 12px;
+  gap: 16px;
   min-width: 0;
 }
 
-.guide-instructions ol {
-  display: grid;
-  gap: 8px;
+.guide-instructions ul {
   margin: 0;
-  padding-inline-start: 1.4em;
+  padding-inline-start: 1.2em;
+  line-height: 1.55;
+}
+
+.guide-instructions > ul {
+  display: grid;
+  gap: 16px;
+}
+
+.guide-instructions li > ul {
+  display: grid;
+  gap: 4px;
+  margin-block-start: 4px;
+  color: var(--muted);
 }
 
 .guide-instructions li::marker {

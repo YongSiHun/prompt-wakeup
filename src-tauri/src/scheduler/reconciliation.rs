@@ -60,6 +60,7 @@ fn desktop_delivery_has_its_own_terminal_status() {
         id: "schedule".into(),
         input: crate::test_support::input(directory.path()),
         status: ScheduleStatus::Pending,
+        cancellation_recorded: false,
     };
     let mut execution = ExecutionRecord::new(&schedule);
     execution.target = TargetLabel::Desktop {

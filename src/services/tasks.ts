@@ -1,7 +1,10 @@
 import { desktop } from "../data/desktop";
 import type {
+  AgentId,
   CliInfo,
   CliKind,
+  CustomCli,
+  CustomCliId,
   CliPreflight,
   ExecutionPrompt,
   OutputPreview,
@@ -56,6 +59,8 @@ export const tasks = {
   // IPC · 종료된 실행 이력 삭제
   deleteExecution: (id: string) =>
     desktop.request<void>("delete_execution", { id }),
+  retryExecution: (id: string) =>
+    desktop.request<void>("retry_execution", { id }),
   // IPC · 사용자 환경 설정 저장
   saveSettings: (settings: Settings) =>
     desktop.request<void>("save_settings", { settings }),
@@ -66,7 +71,9 @@ export const tasks = {
     desktop.request<CliInfo>("manual_cli", { kind, path: path.trim() }),
   installCli: (kind: CliKind, makeDefault: boolean) =>
     desktop.request<CliInfo>("install_cli", { kind, makeDefault }),
-  uninstallCli: (kind: CliKind) =>
+  registerCustomCli: (id: CustomCliId | null, cli: CustomCli) =>
+    desktop.request<CliInfo>("register_custom_cli", { id, cli }),
+  uninstallCli: (kind: AgentId) =>
     desktop.request<CliInfo>("uninstall_cli", { kind }),
   openCliLogin: (kind: CliKind, path: string) =>
     desktop.request<void>("open_cli_login", { kind, path }),
