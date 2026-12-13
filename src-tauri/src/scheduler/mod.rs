@@ -22,7 +22,8 @@ use std::sync::{
     Arc, Mutex, MutexGuard,
 };
 
-type JobLaunch = dyn Fn(&str, bool) -> Result<()> + Send + Sync;
+type JobLaunch =
+    dyn Fn(&StorageRepository, &str, &ScheduleTarget, bool) -> Result<()> + Send + Sync;
 pub struct SchedulerManager {
     repository: StorageRepository,
     state: Mutex<Snapshot>,
@@ -117,7 +118,24 @@ impl SchedulerManager {
 
     // CLI · 검증된 연결 경로 저장
     pub fn register_cli(&self, kind: CliKind, path: String) -> Result<CliInfo> {
-        let info = crate::ai_cli::inspect(kind, path);
+        self.save_cli_connection(crate::ai_cli::inspect(kind, path), false)
+    }
+
+    pub fn install_cli(&self, kind: CliKind, make_default: bool) -> Result<CliInfo> {
+        let mut settings = self.current_settings()?;
+        let mut existing = crate::ai_cli::detect_one(kind, &settings);
+        if !existing.available && settings.custom_cli_paths.remove(kind.name()).is_some() {
+            existing = crate::ai_cli::detect_one(kind, &settings);
+        }
+        let info = if existing.available {
+            existing
+        } else {
+            crate::ai_cli::install_cli(&self.repository.root, kind)?
+        };
+        self.save_cli_connection(info, make_default)
+    }
+
+    fn save_cli_connection(&self, info: CliInfo, make_default: bool) -> Result<CliInfo> {
         if let Some(error) = &info.validation_error {
             return Err(error.clone());
         }
@@ -125,7 +143,11 @@ impl SchedulerManager {
             let mut settings = previous.clone();
             settings
                 .custom_cli_paths
-                .insert(kind.name().into(), info.executable_path.clone());
+                .insert(info.kind.name().into(), info.executable_path.clone());
+            if make_default {
+                settings.default_cli = Some(info.kind);
+                settings.default_desktop_app = None;
+            }
             Ok(settings)
         })?;
         Ok(info)
@@ -147,9 +169,15 @@ impl SchedulerManager {
             return Ok(false);
         };
         // Starting a process outside the lock lets the scheduler observe quick completions.
-        let desktop_input = matches!(schedule.input.target, ScheduleTarget::Desktop { .. });
         let result = ExecutionService::prepare(&self.repository, &schedule, &execution_id)
-            .and_then(|_| (self.job_launcher)(&execution_id, desktop_input));
+            .and_then(|_| {
+                (self.job_launcher)(
+                    &self.repository,
+                    &execution_id,
+                    &schedule.input.target,
+                    manual,
+                )
+            });
         self.finish_launch(id, &execution_id, &result)?;
         result.map(|()| true)
     }

@@ -1,3 +1,4 @@
+import { GuidedButton } from "../../components/guided_button";
 import { useState, type FormEvent } from "react";
 import { Modal, ModalCancelButton } from "../../components/modal";
 import { useOperation } from "../../hooks/use_operation";
@@ -11,6 +12,7 @@ import {
   isMac,
 } from "./desktop_agents";
 import { DesktopReadiness } from "./desktop_readiness";
+import { DesktopInstallOptions } from "./desktop_install_options";
 
 const empty = desktopDefaults({ name: "", path: "" });
 
@@ -108,13 +110,15 @@ export function DesktopEditor({
         </fieldset>
         <footer className="modal-actions">
           <ModalCancelButton disabled={busy}>취소</ModalCancelButton>
-          <button
+          <GuidedButton
+            help="선택한 앱과 입력 설정을 저장해 예약에서 사용할 수 있게 합니다."
+            helpLabel="저장"
             type="submit"
             className="primary"
             disabled={busy || !draft.path}
           >
             {save.busy ? "저장 중…" : "저장"}
-          </button>
+          </GuidedButton>
         </footer>
       </form>
     </Modal>
@@ -176,17 +180,23 @@ function InstalledPicker({
         </select>
       </label>
       <div className="actions">
-        <button type="button" onClick={onBrowse}>
+        <GuidedButton
+          help="목록에 없는 Windows 실행 파일 또는 macOS 앱을 직접 선택합니다."
+          type="button"
+          onClick={onBrowse}
+        >
           파일에서 찾기
-        </button>
-        <button type="button" disabled={scanning} onClick={() => void scan()}>
+        </GuidedButton>
+        <GuidedButton
+          help="설치를 완료한 앱이 보이지 않을 때 설치 목록을 새로 읽습니다."
+          type="button"
+          disabled={scanning}
+          onClick={() => void scan()}
+        >
           목록 새로고침
-        </button>
+        </GuidedButton>
       </div>
-      <p className="hint">
-        Gemini 같은 웹 서비스는 브라우저에서 앱으로 설치한 뒤 목록에서 찾을 수
-        있습니다.
-      </p>
+      <DesktopInstallOptions />
       {error && (
         <p className="notice error" role="alert">
           {error}

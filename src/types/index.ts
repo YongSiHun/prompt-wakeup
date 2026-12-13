@@ -1,5 +1,21 @@
 export const cliKinds = ["codex", "claude", "gemini"] as const;
 export type CliKind = (typeof cliKinds)[number];
+
+export type SetupPage =
+  | `${CliKind}_cli`
+  | `${CliKind}_desktop`
+  | "gemini_auth"
+  | "node_js";
+
+export interface CliPreflight {
+  auth:
+    | "signed_in"
+    | "login_required"
+    | "login_expiring"
+    | "credentials_configured"
+    | "unverified";
+  directory_issue: string | null;
+}
 export type Status =
   | "pending"
   | "launching"

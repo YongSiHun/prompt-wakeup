@@ -95,6 +95,14 @@ fn bundle_info(path: &Path) -> Option<InstalledApp> {
     })
 }
 
+pub(super) fn check_setup(_: &Target, _: &str) -> Result<()> {
+    require(
+        KeyEvents::interactive(),
+        "화면 잠금을 풀어야 데스크톱 앱을 실행할 수 있습니다.",
+    )?;
+    KeyEvents::check_permissions().map(|_| ())
+}
+
 pub(super) fn deliver(
     target: &Target,
     app: &DesktopApp,

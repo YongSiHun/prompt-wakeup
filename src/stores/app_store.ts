@@ -43,6 +43,7 @@ interface Store {
   saveSettings: (settings: Settings) => Promise<void>;
   setError: (error: string | null) => void;
   registerCli: (kind: CliKind, path: string) => Promise<CliInfo>;
+  installCli: (kind: CliKind, makeDefault?: boolean) => Promise<CliInfo>;
 }
 
 let refreshRequest: Promise<void> | null = null;
@@ -221,11 +222,20 @@ async function changeSchedule(id: string, action: "run" | "cancel") {
 }
 
 // CLI · 검증된 연결 경로를 화면에 반영
-async function registerCli(kind: CliKind, path: string) {
-  const cli = await tasks.registerCli(kind, path);
+function rememberCli(cli: CliInfo) {
   useAppStore.setState(({ clis }) => ({
-    clis: [...clis.filter((item) => item.kind !== kind), cli],
+    clis: [...clis.filter((item) => item.kind !== cli.kind), cli],
   }));
+  return cli;
+}
+
+async function registerCli(kind: CliKind, path: string) {
+  return rememberCli(await tasks.registerCli(kind, path));
+}
+
+async function installCli(kind: CliKind, makeDefault = false) {
+  const cli = rememberCli(await tasks.installCli(kind, makeDefault));
+  if (makeDefault) await refresh();
   return cli;
 }
 
@@ -256,6 +266,7 @@ export const useAppStore = create<Store>((set) => ({
   // 설정 · 환경 설정 저장과 화면 갱신
   saveSettings: (settings) => perform(() => tasks.saveSettings(settings)),
   registerCli,
+  installCli,
   // 오류 · 앱 공통 오류 갱신
   setError: (error) => set({ error }),
 }));

@@ -7,6 +7,24 @@ fn setup() -> (tempfile::TempDir, Arc<SchedulerManager>) {
     let repository = StorageRepository::at(directory.path().join("data")).unwrap();
     (directory, SchedulerManager::open(repository).unwrap())
 }
+
+#[test]
+fn quick_setup_reuses_an_installed_cli_and_saves_the_new_default() {
+    let (directory, manager) = setup();
+    let _ = input(directory.path());
+    let path = crate::test_support::cli_path(directory.path())
+        .to_str()
+        .unwrap()
+        .to_owned();
+    manager.register_cli(CliKind::Codex, path.clone()).unwrap();
+
+    let selected = manager.install_cli(CliKind::Codex, true).unwrap();
+    assert_eq!(selected.executable_path, path);
+    assert_eq!(
+        manager.repository.snapshot().unwrap().settings.default_cli,
+        Some(CliKind::Codex)
+    );
+}
 // 테스트 · dispatch due
 fn dispatch_due(manager: &SchedulerManager) {
     for id in manager.tick(Utc::now(), false).unwrap().due {
@@ -128,7 +146,7 @@ fn simultaneous_due_jobs_launch_once_each() {
     let (directory, mut manager) = setup();
     let launches = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let count = launches.clone();
-    Arc::get_mut(&mut manager).unwrap().job_launcher = Arc::new(move |_, _| {
+    Arc::get_mut(&mut manager).unwrap().job_launcher = Arc::new(move |_, _, _, _| {
         count.fetch_add(1, Ordering::SeqCst);
         Ok(())
     });
@@ -154,8 +172,9 @@ fn simultaneous_due_jobs_launch_once_each() {
 #[test]
 fn desktop_schedule_keeps_its_target_after_connection_is_removed() {
     let (directory, mut manager) = setup();
-    Arc::get_mut(&mut manager).unwrap().job_launcher = Arc::new(|_, foreground| {
-        assert!(foreground);
+    Arc::get_mut(&mut manager).unwrap().job_launcher = Arc::new(|_, _, target, manual| {
+        assert!(matches!(target, ScheduleTarget::Desktop { .. }));
+        assert!(manual);
         Ok(())
     });
     let connection = manager
@@ -389,7 +408,7 @@ fn worker_startup_can_observe_state_and_cannot_overwrite_completion() {
     let (directory, mut manager) = setup();
     let owner = Arc::new(Mutex::new(std::sync::Weak::<SchedulerManager>::new()));
     let observer = owner.clone();
-    Arc::get_mut(&mut manager).unwrap().job_launcher = Arc::new(move |id, _| {
+    Arc::get_mut(&mut manager).unwrap().job_launcher = Arc::new(move |_, id, _, _| {
         let manager = observer.lock().unwrap().upgrade().unwrap();
         assert!(
             manager.state.try_lock().is_ok(),

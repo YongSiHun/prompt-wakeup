@@ -71,7 +71,7 @@ fn validate_content(input: &ScheduleInput) -> Result<()> {
     )
 }
 // 검증 · 작업 폴더
-fn validate_directory(directory: &str, cli_path: &str) -> Result<()> {
+pub(crate) fn validate_directory(directory: &str, cli_path: &str) -> Result<()> {
     let path = Path::new(directory);
     require(
         path.is_absolute() && path.is_dir(),

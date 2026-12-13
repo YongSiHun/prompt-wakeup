@@ -28,8 +28,12 @@ pub fn run() {
             commands::settings::save_settings,
             commands::clis::detect_clis,
             commands::clis::manual_cli,
+            commands::clis::install_cli,
+            commands::clis::check_cli_setup,
+            commands::setup::open_setup_page,
             commands::desktop_apps::installed_desktop_apps,
             commands::desktop_apps::open_desktop_app,
+            commands::desktop_apps::check_desktop_setup,
             commands::desktop_apps::save_desktop_app,
             commands::desktop_apps::remove_desktop_app,
         ])

@@ -1,4 +1,36 @@
 use super::*;
+
+#[cfg(windows)]
+#[test]
+fn manual_desktop_launch_checks_target_before_spawning_worker() {
+    use crate::models::{DesktopApp, DesktopConnection};
+
+    let directory = tempfile::tempdir().unwrap();
+    let repository = StorageRepository::at(directory.path().join("data")).unwrap();
+    let target = ScheduleTarget::Desktop {
+        desktop: DesktopConnection {
+            id: "test-app".into(),
+            app: DesktopApp {
+                name: "테스트 앱".into(),
+                path: directory
+                    .path()
+                    .join("missing.exe")
+                    .to_str()
+                    .unwrap()
+                    .into(),
+                window_title: String::new(),
+                prepare_shortcut: String::new(),
+                send_shortcut: "Enter".into(),
+            },
+        },
+    };
+    let id = uuid::Uuid::new_v4().to_string();
+
+    let error = launcher::launch(&repository, &id, &target, true).unwrap_err();
+
+    assert!(error.contains("설치한 앱의 .exe 파일"), "{error}");
+}
+
 // 테스트 · fixture
 fn fixture(code: i32) -> (tempfile::TempDir, StorageRepository, ScheduleInput) {
     let directory = tempfile::tempdir().unwrap();

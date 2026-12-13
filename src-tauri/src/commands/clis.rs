@@ -1,5 +1,6 @@
 use super::{blocking, ManagerState};
 use crate::{
+    ai_cli::{self, CliReadiness},
     models::{CliInfo, CliKind},
     storage::Result,
 };
@@ -16,4 +17,23 @@ pub async fn detect_clis(manager: ManagerState<'_>) -> Result<Vec<CliInfo>> {
 pub async fn manual_cli(manager: ManagerState<'_>, kind: CliKind, path: String) -> Result<CliInfo> {
     let manager = manager.inner().clone();
     blocking(move || manager.register_cli(kind, path)).await
+}
+
+#[tauri::command]
+pub async fn install_cli(
+    manager: ManagerState<'_>,
+    kind: CliKind,
+    make_default: bool,
+) -> Result<CliInfo> {
+    let manager = manager.inner().clone();
+    blocking(move || manager.install_cli(kind, make_default)).await
+}
+
+#[tauri::command]
+pub async fn check_cli_setup(
+    kind: CliKind,
+    path: String,
+    directory: Option<String>,
+) -> Result<CliReadiness> {
+    blocking(move || ai_cli::check_setup(kind, &path, directory.as_deref())).await
 }

@@ -19,7 +19,13 @@ beforeEach(() => {
     clis: [makeCli()],
     refresh: vi.fn().mockResolvedValue(undefined),
   });
-  vi.mocked(invoke).mockReset().mockResolvedValue(undefined);
+  vi.mocked(invoke)
+    .mockReset()
+    .mockImplementation(async (command) =>
+      command === "check_cli_setup"
+        ? { auth: "signed_in", directory_issue: null }
+        : undefined,
+    );
 });
 it("여러 줄 프롬프트와 실행 시각을 저장한다", async () => {
   const onClose = vi.fn();
@@ -126,7 +132,11 @@ it("감지된 CLI가 없어도 예약 폼에서 CLI를 등록하고 경로를 �
     clis: [],
     refresh: vi.fn().mockResolvedValue(undefined),
   });
-  vi.mocked(invoke).mockResolvedValue(cli);
+  vi.mocked(invoke).mockImplementation(async (command) =>
+    command === "check_cli_setup"
+      ? { auth: "signed_in", directory_issue: null }
+      : cli,
+  );
   render(<ScheduleForm onClose={() => {}} />);
   fireEvent.click(screen.getByRole("button", { name: "CLI 연결" }));
   const editor = screen.getByRole("dialog", { name: "CLI 에이전트 연결" });
@@ -149,7 +159,10 @@ it("감지된 CLI가 없어도 예약 폼에서 CLI를 등록하고 경로를 �
     (screen.getByLabelText("AI 에이전트") as HTMLSelectElement).value,
   ).toBe(cli.kind);
   expect(screen.getByText(cli.executable_path)).toBeTruthy();
-  expect(invoke).toHaveBeenCalledTimes(1);
+  expect(invoke).toHaveBeenCalledWith("manual_cli", {
+    kind: cli.kind,
+    path: cli.executable_path,
+  });
 });
 
 it("취소된 예약과 무관하게 번호 없는 기본 이름을 표시한다", () => {
@@ -204,7 +217,7 @@ it("설치된 데스크톱 에이전트를 CLI보다 먼저 표시하고 앱으�
   ]);
   fireEvent.change(chooser, { target: { value: "app:installed:" + app.path } });
   expect(
-    screen.getByText("로그인이 필요한 앱은 해당 앱에서 미리 로그인해 두세요."),
+    screen.getByText("앱을 열고 직접 로그인 상태를 확인하세요."),
   ).toBeTruthy();
   expect(screen.queryByLabelText("작업 폴더")).toBeNull();
   fireEvent.change(screen.getByLabelText("요청 내용"), {
@@ -243,7 +256,11 @@ it("일반 데스크톱 앱을 이름으로 찾아 예약 화면에서 바로 �
   useAppStore.setState({
     installedApps: [app, { name: "다른 앱", path: "C:/Other.exe" }],
   });
-  vi.mocked(invoke).mockResolvedValueOnce(app);
+  vi.mocked(invoke).mockImplementation(async (command) => {
+    if (command === "save_desktop_app") return app;
+    if (command === "check_cli_setup")
+      return { auth: "signed_in", directory_issue: null };
+  });
   render(<ScheduleForm onClose={() => {}} />);
   fireEvent.click(screen.getByRole("button", { name: "데스크톱 앱 추가" }));
   const editor = screen.getByRole("dialog", { name: "데스크톱 앱 추가" });
@@ -269,6 +286,53 @@ it("일반 데스크톱 앱을 이름으로 찾아 예약 화면에서 바로 �
   });
 });
 
+it("공식 데스크톱 설치 페이지에서 돌아오면 설치된 앱을 연결할 수 있다", async () => {
+  const app = {
+    id: "gemini-desktop",
+    name: "Gemini",
+    path: "C:/Gemini/Gemini.exe",
+    window_title: "",
+    prepare_shortcut: "",
+    send_shortcut: "Enter",
+  };
+  useAppStore.setState({ installedApps: [] });
+  vi.mocked(invoke).mockImplementation(async (command) => {
+    if (command === "installed_desktop_apps") return [app];
+    if (command === "save_desktop_app") return app;
+    if (command === "check_cli_setup")
+      return { auth: "signed_in", directory_issue: null };
+  });
+  render(<ScheduleForm onClose={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: "데스크톱 앱 추가" }));
+  const editor = screen.getByRole("dialog", { name: "데스크톱 앱 추가" });
+  fireEvent.click(within(editor).getByText("데스크톱 앱 설치"));
+  fireEvent.click(
+    within(editor).getByRole("button", { name: "Gemini 데스크톱" }),
+  );
+  expect(invoke).toHaveBeenCalledWith("open_setup_page", {
+    page: "gemini_desktop",
+  });
+  expect(
+    await within(editor).findByText(/돌아오면 설치된 앱 목록을 갱신합니다/),
+  ).toBeTruthy();
+
+  fireEvent(window, new Event("focus"));
+  await within(editor).findByRole("option", { name: "Gemini" });
+  fireEvent.change(within(editor).getByLabelText("설치된 앱"), {
+    target: { value: app.path },
+  });
+  fireEvent.click(within(editor).getByRole("button", { name: "저장" }));
+  await waitFor(() =>
+    expect(
+      screen.queryByRole("dialog", { name: "데스크톱 앱 추가" }),
+    ).toBeNull(),
+  );
+  expect(invoke).toHaveBeenCalledWith("save_desktop_app", {
+    id: null,
+    app: expect.objectContaining({ path: app.path }),
+  });
+});
+
 it("공백만 입력한 프롬프트는 저장하지 않고 폼 안에 오류를 표시한다", async () => {
   render(<ScheduleForm onClose={() => {}} />);
   fireEvent.change(screen.getByLabelText("요청 내용"), {
@@ -278,7 +342,7 @@ it("공백만 입력한 프롬프트는 저장하지 않고 폼 안에 오류를
   expect((await screen.findByRole("alert")).textContent).toBe(
     "AI에게 맡길 일을 적으세요.",
   );
-  expect(invoke).not.toHaveBeenCalled();
+  expect(invoke).not.toHaveBeenCalledWith("save_schedule", expect.anything());
 });
 it("수정 취소 시 저장하지 않은 내용의 유실을 확인한다", () => {
   const close = vi.fn();

@@ -1,6 +1,6 @@
 use super::{err, require, valid_path_text, InstalledApp, Result};
 use ::windows::{
-    core::{w, Interface, HSTRING, PWSTR},
+    core::{w, Interface, HSTRING, PCWSTR, PWSTR},
     Win32::{
         Foundation::RPC_E_CHANGED_MODE,
         Storage::EnhancedStorage::{PKEY_AppUserModel_ID, PKEY_Link_TargetParsingPath},
@@ -147,6 +147,20 @@ fn open_start_app(id: &str) -> Result<()> {
     let result = unsafe { ShellExecuteExW(&mut execute) }.map_err(err);
     unsafe { CoTaskMemFree(Some(pidl.cast())) };
     result
+}
+
+pub(crate) fn open_web_page(url: &str) -> Result<()> {
+    let _com = Com::enter()?;
+    let url = HSTRING::from(url);
+    let mut execute = SHELLEXECUTEINFOW {
+        cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
+        fMask: SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI,
+        lpVerb: w!("open"),
+        lpFile: PCWSTR(url.as_ptr()),
+        nShow: 1,
+        ..Default::default()
+    };
+    unsafe { ShellExecuteExW(&mut execute) }.map_err(err)
 }
 
 pub(crate) fn installed() -> Result<Vec<InstalledApp>> {

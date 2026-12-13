@@ -1,3 +1,4 @@
+import { GuidedButton } from "../../components/guided_button";
 import { useState, type FormEvent } from "react";
 import { DirectoryField } from "../../components/directory_field";
 import { useOperation } from "../../hooks/use_operation";
@@ -12,6 +13,7 @@ import {
   useDesktopAgents,
 } from "../desktop_apps/desktop_agents";
 import { DesktopCatalog } from "../desktop_apps/desktop_catalog";
+import { QuickSetup } from "../guide/quick_setup";
 
 // UI · 기본 환경 설정과 CLI 연결
 export function SettingsPanel() {
@@ -19,6 +21,7 @@ export function SettingsPanel() {
     <section className="page">
       <header className="page-heading">
         <h1 tabIndex={-1}>설정</h1>
+        <QuickSetup />
       </header>
       <SettingsForm />
       <DesktopCatalog />
@@ -138,9 +141,15 @@ function SettingsForm() {
             설정을 저장했습니다.
           </span>
         )}
-        <button type="submit" className="primary" disabled={busy || !dirty}>
+        <GuidedButton
+          help="기본 에이전트, 작업 폴더, 테마와 기록 보관 기간을 저장합니다."
+          helpLabel="설정 저장"
+          type="submit"
+          className="primary"
+          disabled={busy || !dirty}
+        >
           {busy ? "저장 중…" : "설정 저장"}
-        </button>
+        </GuidedButton>
       </footer>
     </form>
   );

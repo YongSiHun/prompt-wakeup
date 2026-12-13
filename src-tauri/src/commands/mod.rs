@@ -4,6 +4,7 @@ pub mod desktop_apps;
 pub mod executions;
 pub mod schedules;
 pub mod settings;
+pub mod setup;
 
 use crate::{runtime::blocking, scheduler::SchedulerManager};
 use std::sync::Arc;

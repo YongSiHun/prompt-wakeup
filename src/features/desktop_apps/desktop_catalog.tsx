@@ -1,3 +1,4 @@
+import { GuidedButton } from "../../components/guided_button";
 import { useState } from "react";
 import { ConfirmButton } from "../../components/confirm_button";
 import { useAppStore } from "../../stores/app_store";
@@ -19,12 +20,22 @@ export function DesktopCatalog() {
       <header className="panel-heading">
         <h2 id="desktop-heading">데스크톱 에이전트</h2>
         <div className="actions">
-          <button type="button" disabled={scanning} onClick={() => void scan()}>
+          <GuidedButton
+            help="이 기기에 설치한 앱을 다시 찾아 목록을 갱신합니다."
+            helpLabel="설치된 앱 다시 찾기"
+            type="button"
+            disabled={scanning}
+            onClick={() => void scan()}
+          >
             {scanning ? "찾는 중…" : "설치된 앱 다시 찾기"}
-          </button>
-          <button type="button" onClick={() => setEditing("new")}>
+          </GuidedButton>
+          <GuidedButton
+            help="공식 설치 페이지를 열거나 이미 설치된 데스크톱 앱을 연결합니다."
+            type="button"
+            onClick={() => setEditing("new")}
+          >
             데스크톱 앱 추가
-          </button>
+          </GuidedButton>
         </div>
       </header>
       {error && (
@@ -65,9 +76,14 @@ function DesktopRow({
     <article className="cli-row">
       <h3>{app.name}</h3>
       <div className="actions">
-        <button type="button" aria-label={app.name + " 설정"} onClick={onEdit}>
+        <GuidedButton
+          help="연결한 앱의 경로, 창 제목과 입력 단축키를 확인하고 변경합니다."
+          type="button"
+          aria-label={app.name + " 설정"}
+          onClick={onEdit}
+        >
           설정
-        </button>
+        </GuidedButton>
         {saved && (
           <ConfirmButton
             label="연결 해제"

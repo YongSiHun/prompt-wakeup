@@ -16,6 +16,11 @@ pub async fn open_desktop_app(path: String) -> Result<()> {
 }
 
 #[tauri::command]
+pub async fn check_desktop_setup(path: String, window_title: String) -> Result<()> {
+    blocking(move || desktop_app::check_setup(&path, &window_title)).await
+}
+
+#[tauri::command]
 pub async fn save_desktop_app(
     manager: ManagerState<'_>,
     id: Option<String>,

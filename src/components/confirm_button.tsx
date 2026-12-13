@@ -1,3 +1,4 @@
+import { GuidedButton } from "./guided_button";
 import { useState } from "react";
 import { useOperation } from "../hooks/use_operation";
 import { Modal, ModalCancelButton } from "./modal";
@@ -37,7 +38,8 @@ export function ConfirmButton({
 
   return (
     <>
-      <button
+      <GuidedButton
+        help={description}
         type="button"
         className={destructive ? "danger-quiet" : undefined}
         aria-label={ariaLabel}
@@ -47,7 +49,7 @@ export function ConfirmButton({
         }}
       >
         {label}
-      </button>
+      </GuidedButton>
       {confirming && (
         <Modal
           title={dialogTitle}
@@ -67,14 +69,16 @@ export function ConfirmButton({
             <ModalCancelButton disabled={busy} data-autofocus>
               {cancelLabel}
             </ModalCancelButton>
-            <button
+            <GuidedButton
+              help={description}
+              helpLabel={confirmLabel}
               type="button"
               className={destructive ? "danger" : "primary"}
               disabled={busy}
               onClick={() => void confirm()}
             >
               {busy ? "처리 중…" : confirmLabel}
-            </button>
+            </GuidedButton>
           </footer>
         </Modal>
       )}

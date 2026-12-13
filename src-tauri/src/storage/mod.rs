@@ -209,7 +209,7 @@ fn data_root() -> Result<PathBuf> {
 }
 
 // 보안 · 링크 없는 데이터 폴더 확인
-fn require_directory(path: &Path) -> Result<()> {
+pub(crate) fn require_directory(path: &Path) -> Result<()> {
     crate::security::require(
         plain_metadata(path).map_err(err)?.is_dir(),
         "데이터 경로가 폴더가 아닙니다.",

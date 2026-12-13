@@ -4,8 +4,7 @@ mod shell;
 
 use super::{
     contains_prompt, err, require, title_matches, valid_path_text, wait_for, DesktopApp,
-    InstalledApp, Key, Modifier, Result, Shortcut, DRAFT_ERROR, EDITOR_ERROR, FOCUS_ERROR,
-    PASTE_ERROR,
+    InstalledApp, Key, Modifier, Result, Shortcut, DRAFT_ERROR, EDITOR_ERROR, PASTE_ERROR,
 };
 use ::windows::Win32::{
     Foundation::HWND as ComWindow,
@@ -14,6 +13,7 @@ use ::windows::Win32::{
     UI::Shell::PropertiesSystem::{IPropertyStore, SHGetPropertyStoreForWindow},
 };
 use clipboard::Pasteboard;
+pub(crate) use shell::open_web_page;
 use shell::Com;
 pub(super) use shell::{installed, Target};
 use std::{
@@ -45,12 +45,31 @@ use windows_sys::Win32::{
     },
 };
 
+const LOCKED_ERROR: &str = "화면 잠금을 풀어야 데스크톱 앱을 실행할 수 있습니다.";
+const ACTIVATION_ERROR: &str =
+    "Windows에서 대상 앱의 창을 활성화하지 못했습니다. 대상 앱의 창을 열어 두고 다시 실행하세요.";
+
 pub(super) fn open(target: &Target) -> Result<()> {
     let _com = Com::enter()?;
     match find_window(target, "")? {
         Some(window) => activate_window(&window),
         None => target.open(),
     }
+}
+
+pub(super) fn check_setup(target: &Target, title: &str) -> Result<()> {
+    require(interactive(), LOCKED_ERROR)?;
+    let _com = Com::enter()?;
+    let window = find_window(target, title)?;
+    require(
+        title.is_empty() || window.is_some(),
+        "지정한 제목과 일치하는 창을 찾지 못했습니다. 대상 앱을 열고 창 제목을 확인하세요.",
+    )
+}
+
+pub(super) fn activate_for_manual_run(target: &Target, title: &str) -> Result<()> {
+    let _com = Com::enter()?;
+    activate(target, title).map(|_| ())
 }
 
 pub(super) fn deliver(
@@ -60,10 +79,6 @@ pub(super) fn deliver(
     prepare: Option<&Shortcut>,
     send: Option<&Shortcut>,
 ) -> Result<()> {
-    require(
-        interactive(),
-        "화면 잠금을 풀어야 데스크톱 앱을 실행할 수 있습니다.",
-    )?;
     let _com = Com::enter()?;
     let window = activate(target, &app.window_title)?;
     if let Some(shortcut) = prepare {
@@ -113,6 +128,7 @@ fn paste(
 }
 
 fn activate(target: &Target, filter: &str) -> Result<Window> {
+    require(interactive(), LOCKED_ERROR)?;
     let window = match find_window(target, filter)? {
         Some(window) => window,
         None => {
@@ -128,11 +144,22 @@ fn activate(target: &Target, filter: &str) -> Result<Window> {
 fn activate_window(window: &Window) -> Result<()> {
     if unsafe { IsIconic(window.hwnd) } != 0 {
         unsafe { ShowWindowAsync(window.hwnd, SW_RESTORE) };
+        wait_for(3, || (unsafe { IsIconic(window.hwnd) } == 0).then_some(()))
+            .ok_or_else(activation_error)?;
     }
     if !window.active() {
+        require(window_pid(window.hwnd) == window.pid, ACTIVATION_ERROR)?;
         unsafe { SetForegroundWindow(window.hwnd) };
     }
-    wait_for(3, || window.active().then_some(())).ok_or_else(|| FOCUS_ERROR.into())
+    wait_for(3, || window.active().then_some(())).ok_or_else(activation_error)
+}
+
+fn activation_error() -> String {
+    if interactive() {
+        ACTIVATION_ERROR.into()
+    } else {
+        LOCKED_ERROR.into()
+    }
 }
 
 fn find_window(target: &Target, filter: &str) -> Result<Option<Window>> {
@@ -217,7 +244,7 @@ impl Window {
             no_modifiers_held(),
             "키보드에서 손을 뗀 뒤 다시 실행하세요.",
         )?;
-        require(self.active(), FOCUS_ERROR)?;
+        self.active().then_some(()).ok_or_else(activation_error)?;
         let sent = unsafe {
             SendInput(
                 events.len() as u32,

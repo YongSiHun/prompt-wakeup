@@ -1,3 +1,4 @@
+import { GuidedButton } from "../../components/guided_button";
 import { memo } from "react";
 import { ConfirmButton } from "../../components/confirm_button";
 import { StatusBadge } from "../../components/status_badge";
@@ -55,13 +56,14 @@ function ScheduleActions({ schedule, onEdit }: CardProps) {
   const changeSchedule = useAppStore.getState().changeSchedule;
   return (
     <div className="actions">
-      <button
+      <GuidedButton
+        help="이 예약의 에이전트, 요청 내용이나 시각을 바꿉니다."
         type="button"
         aria-label={schedule.name + " 예약 수정"}
         onClick={() => onEdit(schedule.id)}
       >
         수정
-      </button>
+      </GuidedButton>
       <ConfirmButton
         label="예약 취소"
         ariaLabel={schedule.name + " 예약 취소"}

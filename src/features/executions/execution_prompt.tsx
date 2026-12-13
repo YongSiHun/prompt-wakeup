@@ -1,3 +1,4 @@
+import { GuidedButton } from "../../components/guided_button";
 import { useCallback, useId, useState } from "react";
 import { useResource } from "../../hooks/use_resource";
 import { tasks } from "../../services/tasks";
@@ -9,7 +10,9 @@ export function ExecutionPrompt({ id, name }: { id: string; name: string }) {
 
   return (
     <section className="execution-prompt">
-      <button
+      <GuidedButton
+        help="이 실행에 저장된 요청 내용을 펼치거나 접습니다."
+        helpLabel="요청 내용"
         type="button"
         className="disclosure"
         aria-expanded={expanded}
@@ -17,7 +20,7 @@ export function ExecutionPrompt({ id, name }: { id: string; name: string }) {
         onClick={() => setExpanded(!expanded)}
       >
         요청 내용 {expanded ? "접기" : "보기"}
-      </button>
+      </GuidedButton>
       <div id={contentId} hidden={!expanded}>
         {expanded && <PromptContent id={id} name={name} />}
       </div>
@@ -41,9 +44,13 @@ function PromptContent({ id, name }: { id: string; name: string }) {
     return (
       <div className="notice error" role="alert">
         <span>{resource.message}</span>
-        <button type="button" onClick={retry}>
+        <GuidedButton
+          help="이 실행 기록에 저장된 요청 내용을 다시 읽습니다."
+          type="button"
+          onClick={retry}
+        >
           다시 불러오기
-        </button>
+        </GuidedButton>
       </div>
     );
   }

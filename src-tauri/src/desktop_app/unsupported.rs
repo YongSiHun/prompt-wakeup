@@ -19,6 +19,10 @@ pub(super) fn installed() -> Result<Vec<InstalledApp>> {
     Ok(Vec::new())
 }
 
+pub(super) fn check_setup(_: &Target, _: &str) -> Result<()> {
+    Err(UNSUPPORTED.into())
+}
+
 pub(super) fn deliver(
     _: &Target,
     _: &DesktopApp,

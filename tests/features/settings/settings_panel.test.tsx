@@ -11,7 +11,13 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
 beforeEach(() => {
   resetAppStore({ refresh: vi.fn().mockResolvedValue(undefined) });
-  vi.mocked(invoke).mockReset().mockResolvedValue(undefined);
+  vi.mocked(invoke)
+    .mockReset()
+    .mockImplementation(async (command) =>
+      command === "check_cli_setup"
+        ? { auth: "signed_in", directory_issue: null }
+        : undefined,
+    );
 });
 
 it("테마를 변경해도 아직 탐지되지 않은 기본 CLI를 보존한다", async () => {
@@ -30,7 +36,7 @@ it("테마를 변경해도 아직 탐지되지 않은 기본 CLI를 보존한다
   });
   fireEvent.click(screen.getByRole("button", { name: "설정 저장" }));
   await waitFor(() =>
-    expect(screen.getByRole("status").textContent).toBe("설정을 저장했습니다."),
+    expect(screen.getByText("설정을 저장했습니다.")).toBeTruthy(),
   );
   expect(invoke).toHaveBeenCalledWith("save_settings", {
     settings: expect.objectContaining({ default_cli: "claude", theme: "dark" }),

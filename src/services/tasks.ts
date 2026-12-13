@@ -2,6 +2,7 @@ import { desktop } from "../data/desktop";
 import type {
   CliInfo,
   CliKind,
+  CliPreflight,
   DesktopApp,
   DesktopConnection,
   InstalledApp,
@@ -11,6 +12,7 @@ import type {
   ScheduleInput,
   Settings,
   Snapshot,
+  SetupPage,
 } from "../types";
 
 // IPC · 데스크톱 앱 이벤트 연결
@@ -65,6 +67,18 @@ export const tasks = {
   // CLI · 직접 지정한 실행 파일 연결
   registerCli: (kind: CliKind, path: string) =>
     desktop.request<CliInfo>("manual_cli", { kind, path: path.trim() }),
+  installCli: (kind: CliKind, makeDefault: boolean) =>
+    desktop.request<CliInfo>("install_cli", { kind, makeDefault }),
+  checkCliSetup: (kind: CliKind, path: string, directory?: string) =>
+    desktop.request<CliPreflight>("check_cli_setup", {
+      kind,
+      path,
+      directory: directory ?? null,
+    }),
+  openSetupPage: (page: SetupPage) =>
+    desktop.request<void>("open_setup_page", { page }),
+  checkDesktopSetup: (path: string, windowTitle: string) =>
+    desktop.request<void>("check_desktop_setup", { path, windowTitle }),
   installedApps: () =>
     desktop.request<InstalledApp[]>("installed_desktop_apps"),
   openDesktopApp: (path: string) =>

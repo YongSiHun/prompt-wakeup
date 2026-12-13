@@ -28,7 +28,7 @@ it("설치가 감지되지 않아도 선택한 종류에 경로를 등록한다"
   vi.mocked(invoke).mockResolvedValue(cli);
   render(<CliCatalog />);
   fireEvent.click(
-    screen.getByRole("button", { name: "Claude Code 직접 연결" }),
+    screen.getByRole("button", { name: "Claude Code 설치·연결" }),
   );
   fireEvent.change(screen.getByLabelText("파일 위치"), {
     target: { value: "  " + cli.executable_path + "  " },
@@ -74,7 +74,7 @@ it("확인에 실패한 경로와 수정 동작을 해당 CLI에 표시한다", 
 it("경로 검증 실패는 편집 창에 표시한다", async () => {
   vi.mocked(invoke).mockRejectedValue("버전을 확인하지 못했습니다.");
   render(<CliCatalog />);
-  fireEvent.click(screen.getByRole("button", { name: "Codex CLI 직접 연결" }));
+  fireEvent.click(screen.getByRole("button", { name: "Codex CLI 설치·연결" }));
   fireEvent.change(screen.getByLabelText("파일 위치"), {
     target: { value: "C:/tools/codex.exe" },
   });
@@ -83,4 +83,36 @@ it("경로 검증 실패는 편집 창에 표시한다", async () => {
     "버전을 확인하지 못했습니다.",
   );
   expect(screen.getByRole("dialog")).toBeTruthy();
+});
+
+it("CLI를 설치해 연결한 뒤 로그인 여부를 확인한다", async () => {
+  const cli = makeCli({
+    executable_path: "C:/PromptWakeup/clis/codex/codex.cmd",
+  });
+  let signedIn = false;
+  vi.mocked(invoke).mockImplementation(async (command) => {
+    if (command === "install_cli") return cli;
+    if (command === "check_cli_setup") {
+      return {
+        auth: signedIn ? "signed_in" : "login_required",
+        directory_issue: null,
+      };
+    }
+    throw new Error("Unexpected command " + command);
+  });
+  render(<CliCatalog />);
+  fireEvent.click(screen.getByRole("button", { name: "Codex CLI 설치·연결" }));
+  fireEvent.click(screen.getByRole("button", { name: "설치하고 연결" }));
+
+  expect(await screen.findByText("CLI 로그인이 필요합니다.")).toBeTruthy();
+  expect(invoke).toHaveBeenCalledWith("install_cli", {
+    kind: "codex",
+    makeDefault: false,
+  });
+  expect(screen.getByText(cli.executable_path)).toBeTruthy();
+  signedIn = true;
+  fireEvent.click(screen.getByRole("button", { name: "준비 다시 확인" }));
+  expect(
+    await screen.findByText("CLI에 저장된 인증을 확인했습니다."),
+  ).toBeTruthy();
 });

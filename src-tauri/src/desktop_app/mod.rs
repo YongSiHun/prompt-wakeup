@@ -13,6 +13,8 @@ use self::macos as platform;
 use self::unsupported as platform;
 #[cfg(windows)]
 use self::windows as platform;
+#[cfg(windows)]
+pub(crate) use platform::open_web_page;
 
 use crate::{
     models::DesktopApp,
@@ -22,7 +24,7 @@ use crate::{
 use serde::Serialize;
 use std::{
     collections::HashSet,
-    fs::OpenOptions,
+    fs::{File, OpenOptions},
     path::Path,
     thread,
     time::{Duration, Instant},
@@ -89,6 +91,7 @@ impl Shortcut {
 }
 
 const SHORTCUT_ERROR: &str = "단축키는 Ctrl+N, Cmd+N, Enter와 같이 입력하세요.";
+#[cfg(target_os = "macos")]
 const FOCUS_ERROR: &str =
     "대상 앱의 창을 활성화할 수 없습니다. 화면 잠금을 풀고 앱 창을 열어 주세요.";
 const EDITOR_ERROR: &str = "입력란을 찾지 못했습니다. 대상 앱에 로그인한 다음 대화나 작업 화면에서 입력란을 선택해 주세요.";
@@ -131,6 +134,10 @@ pub fn open(path: &str) -> Result<()> {
     platform::open(&platform::Target::from_path(path)?)
 }
 
+pub fn check_setup(path: &str, title: &str) -> Result<()> {
+    platform::check_setup(&platform::Target::from_path(path)?, title.trim())
+}
+
 pub fn validate(app: &DesktopApp) -> Result<()> {
     require(
         !app.name.trim().is_empty() && app.name.len() <= 300,
@@ -149,7 +156,25 @@ pub fn validate(app: &DesktopApp) -> Result<()> {
 pub fn deliver(root: &Path, app: &DesktopApp, prompt: &str) -> Result<()> {
     let prepare = Shortcut::parse(&app.prepare_shortcut)?;
     let send = Shortcut::parse(&app.send_shortcut)?;
-    // One worker at a time can change window focus and borrow the system clipboard.
+    let _lock = lock_input(root)?;
+    platform::deliver(
+        &platform::Target::from_path(&app.path)?,
+        app,
+        prompt,
+        prepare.as_ref(),
+        send.as_ref(),
+    )
+}
+
+#[cfg(windows)]
+pub(crate) fn activate_for_manual_run(root: &Path, app: &DesktopApp) -> Result<()> {
+    let _lock = lock_input(root)?;
+    let target = platform::Target::from_path(&app.path)?;
+    platform::activate_for_manual_run(&target, &app.window_title)
+}
+
+fn lock_input(root: &Path) -> Result<File> {
+    // Serialize window activation and temporary clipboard use across processes.
     let lock = OpenOptions::new()
         .read(true)
         .write(true)
@@ -158,13 +183,7 @@ pub fn deliver(root: &Path, app: &DesktopApp, prompt: &str) -> Result<()> {
         .open(root.join("desktop-input.lock"))
         .map_err(err)?;
     lock.lock().map_err(err)?;
-    platform::deliver(
-        &platform::Target::from_path(&app.path)?,
-        app,
-        prompt,
-        prepare.as_ref(),
-        send.as_ref(),
-    )
+    Ok(lock)
 }
 
 fn valid_path_text(path: &str) -> Result<()> {

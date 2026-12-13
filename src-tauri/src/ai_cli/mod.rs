@@ -1,16 +1,27 @@
 #[cfg(target_os = "macos")]
 mod environment;
+mod install;
+mod readiness;
 mod version;
 use crate::{
     models::*,
     security::{require, SecurityValidator},
     storage::Result,
 };
+pub use readiness::CliReadiness;
 use std::{
     path::{Path, PathBuf},
     process::Command,
 };
 pub use version::version;
+
+pub fn install_cli(root: &Path, kind: CliKind) -> Result<CliInfo> {
+    install::install(root, kind)
+}
+
+pub fn check_setup(kind: CliKind, path: &str, directory: Option<&str>) -> Result<CliReadiness> {
+    readiness::check(kind, path, directory)
+}
 
 // CLI · 실행 파일 경로 탐색
 pub fn find(name: &str) -> Option<String> {
@@ -130,13 +141,33 @@ fn batch_command(path: &str, arguments: &[String]) -> Result<Command> {
         .env("NoDefaultCurrentDirectoryInExePath", "1")
         .args(["/d", "/s", "/c"])
         .raw_arg(format!("\"\"{path}\" {quoted}\""));
+    if let Some(node) = find("node") {
+        prepend_search_directory(&mut command, Path::new(&node))?;
+    }
     Ok(command)
 }
 #[cfg(windows)]
 // 검증 · 셸 인자 허용 문자
 fn safe_argument(character: char) -> bool {
-    character.is_ascii_alphanumeric() || " -_".contains(character)
+    character.is_ascii_alphanumeric() || " -_@/".contains(character)
 }
+fn prepend_search_directory(command: &mut Command, executable: &Path) -> Result<()> {
+    let inherited = std::env::var_os("PATH").unwrap_or_default();
+    let configured = command
+        .get_envs()
+        .find(|(key, _)| *key == "PATH")
+        .and_then(|(_, value)| value)
+        .unwrap_or(&inherited);
+    let paths = executable
+        .parent()
+        .into_iter()
+        .map(Path::to_path_buf)
+        .chain(std::env::split_paths(configured));
+    let path = std::env::join_paths(paths).map_err(crate::storage::err)?;
+    command.env("PATH", path);
+    Ok(())
+}
+
 // CLI · 파일·버전 검사
 pub fn inspect(kind: CliKind, path: String) -> CliInfo {
     let result = validate_identity(kind, &path).and_then(|_| version(&path));
@@ -163,7 +194,7 @@ pub fn detect(settings: &Settings) -> Vec<CliInfo> {
     })
 }
 // CLI · 사용자 설정 우선 탐지
-fn detect_one(kind: CliKind, settings: &Settings) -> CliInfo {
+pub(crate) fn detect_one(kind: CliKind, settings: &Settings) -> CliInfo {
     let path = settings
         .custom_cli_paths
         .get(kind.name())

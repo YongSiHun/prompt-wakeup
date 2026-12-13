@@ -1,3 +1,4 @@
+import { GuidedButton } from "../../components/guided_button";
 import { useState, type FormEvent } from "react";
 import { DirectoryField } from "../../components/directory_field";
 import { Modal, ModalCancelButton } from "../../components/modal";
@@ -10,6 +11,7 @@ import type {
   Schedule,
 } from "../../types";
 import { CliEditor } from "../ai_clis/cli_editor";
+import { CliReadiness } from "../ai_clis/cli_readiness";
 import { AgentSelect } from "../ai_clis/cli_select";
 import { cliLabels } from "../ai_clis/cli_service";
 import {
@@ -117,15 +119,21 @@ export function ScheduleForm({
             />
           </label>
           <div className="actions">
-            <button type="button" onClick={() => setEditor("desktop-new")}>
+            <GuidedButton
+              help="설치한 데스크톱 앱을 찾아 이 예약에 연결할 수 있습니다."
+              type="button"
+              onClick={() => setEditor("desktop-new")}
+            >
               데스크톱 앱 추가
-            </button>
-            <button
+            </GuidedButton>
+            <GuidedButton
+              help="데스크톱 앱의 입력 설정을 변경하거나 CLI를 설치·연결합니다."
+              helpLabel={agentSettingsLabel(Boolean(desktop), Boolean(cliPath))}
               type="button"
               onClick={() => setEditor(desktop ? "desktop-edit" : "cli")}
             >
               {agentSettingsLabel(Boolean(desktop), Boolean(cliPath))}
-            </button>
+            </GuidedButton>
           </div>
           {desktop ? (
             <DesktopReadiness key={desktop.id} app={desktop} />
@@ -137,10 +145,18 @@ export function ScheduleForm({
               onChange={(path) => update("directory", path)}
             />
           )}
-          {cliPath && (
-            <code className="field-path" title={cliPath}>
-              {cliPath}
-            </code>
+          {cli && cliPath && (
+            <>
+              <code className="field-path" title={cliPath}>
+                {cliPath}
+              </code>
+              <CliReadiness
+                key={cliPath}
+                kind={cli}
+                path={cliPath}
+                directory={draft.directory}
+              />
+            </>
           )}
           <label>
             요청 내용
@@ -168,9 +184,15 @@ export function ScheduleForm({
         </fieldset>
         <footer className="modal-actions">
           <ModalCancelButton disabled={busy}>취소</ModalCancelButton>
-          <button type="submit" className="primary" disabled={busy}>
+          <GuidedButton
+            help="작성한 요청을 지정 시각에 실행하도록 저장합니다."
+            helpLabel="예약 저장"
+            type="submit"
+            className="primary"
+            disabled={busy}
+          >
             {busy ? "저장 중…" : "예약 저장"}
-          </button>
+          </GuidedButton>
         </footer>
       </form>
       <ConnectionEditor
