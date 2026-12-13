@@ -116,7 +116,7 @@ pub(crate) fn uninstall(
     Ok(Some(trash))
 }
 
-fn installed_path(prefix: &Path, kind: CliKind) -> String {
+pub(crate) fn installed_path(prefix: &Path, kind: CliKind) -> String {
     let path = if cfg!(windows) {
         prefix.join(format!("{}.cmd", kind.name()))
     } else {

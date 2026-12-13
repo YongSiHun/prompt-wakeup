@@ -149,7 +149,12 @@ impl SchedulerManager {
         self.save_cli_connection(kind, ai_cli::inspect(kind, path), false)
     }
 
-    pub fn install_cli(&self, kind: CliKind, make_default: bool) -> Result<CliInfo> {
+    pub fn install_cli(
+        &self,
+        kind: CliKind,
+        make_default: bool,
+        register_path: impl FnOnce(&Path) -> Result<()>,
+    ) -> Result<CliInfo> {
         let root = &self.repository.root;
         let _operation = ai_cli::lock_installation(root, kind)?;
         #[cfg(target_os = "macos")]
@@ -165,6 +170,11 @@ impl SchedulerManager {
         } else {
             ai_cli::install_cli(root, kind)?
         };
+        let prefix = ai_cli::installation_prefix(root, kind);
+        let executable = ai_cli::installation_executable(&prefix, kind);
+        if info.executable_path == executable {
+            register_path(Path::new(&executable))?;
+        }
         self.save_cli_connection(kind, info, make_default)
     }
 
@@ -216,7 +226,11 @@ impl SchedulerManager {
         Ok(CliInfo::unavailable(agent))
     }
 
-    pub fn uninstall_cli(&self, kind: CliKind) -> Result<CliInfo> {
+    pub fn uninstall_cli(
+        &self,
+        kind: CliKind,
+        unregister_path: impl FnOnce(&Path) -> Result<()>,
+    ) -> Result<CliInfo> {
         let root = &self.repository.root;
         let _operation = ai_cli::lock_installation(root, kind)?;
         let prefix = ai_cli::installation_prefix(root, kind);
@@ -237,6 +251,8 @@ impl SchedulerManager {
         })?;
         drop(state);
         drop(removed);
+        let executable = ai_cli::installation_executable(&prefix, kind);
+        unregister_path(Path::new(&executable))?;
         Ok(ai_cli::detect_one(kind, &settings))
     }
 

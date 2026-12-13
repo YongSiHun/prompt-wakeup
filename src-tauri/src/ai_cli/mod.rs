@@ -3,6 +3,7 @@ mod environment;
 mod install;
 mod login;
 mod readiness;
+mod user_path;
 mod version;
 use crate::{
     models::*,
@@ -11,7 +12,10 @@ use crate::{
 };
 #[cfg(target_os = "macos")]
 pub(crate) use environment::refresh_path;
-pub(crate) use install::{lock as lock_installation, prefix as installation_prefix, uninstall};
+pub(crate) use install::{
+    installed_path as installation_executable, lock as lock_installation,
+    prefix as installation_prefix, uninstall,
+};
 pub use login::open_login;
 pub use readiness::CliReadiness;
 use std::{
@@ -19,6 +23,7 @@ use std::{
     path::{Path, PathBuf},
     process::Command,
 };
+pub(crate) use user_path::{register as register_user_path, unregister as unregister_user_path};
 pub use version::version;
 
 pub fn install_cli(root: &Path, kind: CliKind) -> Result<CliInfo> {

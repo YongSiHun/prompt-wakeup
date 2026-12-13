@@ -18,7 +18,11 @@ fn quick_setup_reuses_an_installed_cli_and_saves_the_new_default() {
         .to_owned();
     manager.register_cli(CliKind::Codex, path.clone()).unwrap();
 
-    let selected = manager.install_cli(CliKind::Codex, true).unwrap();
+    let selected = manager
+        .install_cli(CliKind::Codex, true, |_| {
+            panic!("external CLI was added to PATH")
+        })
+        .unwrap();
     assert_eq!(selected.executable_path, path);
     assert_eq!(
         manager.repository.snapshot().unwrap().settings.default_cli,
@@ -43,7 +47,20 @@ fn managed_codex(manager: &SchedulerManager) -> (std::path::PathBuf, ScheduleInp
             .unwrap()
             .managed_install
     );
-    manager.install_cli(CliKind::Codex, true).unwrap();
+    let mut registered = None;
+    manager
+        .install_cli(CliKind::Codex, true, |executable| {
+            registered = Some(executable.to_path_buf());
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(
+        registered.as_deref(),
+        Some(Path::new(&ai_cli::installation_executable(
+            &prefix,
+            CliKind::Codex
+        )))
+    );
     (prefix, job)
 }
 
@@ -52,7 +69,9 @@ fn managed_cli_removal_protects_pending_jobs() {
     let (_directory, manager) = setup();
     let (prefix, job) = managed_codex(&manager);
     manager.upsert(None, job).unwrap();
-    assert!(manager.uninstall_cli(CliKind::Codex).is_err());
+    assert!(manager
+        .uninstall_cli(CliKind::Codex, |_| panic!("pending job must preserve PATH"))
+        .is_err());
     assert!(prefix.is_dir());
 }
 
@@ -60,7 +79,13 @@ fn managed_cli_removal_protects_pending_jobs() {
 fn managed_cli_removal_clears_the_connection_and_default() {
     let (_directory, manager) = setup();
     let (prefix, _) = managed_codex(&manager);
-    let info = manager.uninstall_cli(CliKind::Codex).unwrap();
+    let info = manager
+        .uninstall_cli(CliKind::Codex, |executable| {
+            assert!(!executable.exists());
+            assert!(executable.starts_with(&prefix));
+            Ok(())
+        })
+        .unwrap();
     let saved = manager.repository.snapshot().unwrap();
     assert_eq!(
         (
@@ -79,9 +104,13 @@ fn disconnecting_an_external_cli_protects_reservations_and_clears_the_saved_defa
     let job = input(directory.path());
     let path = job.target.cli().unwrap().cli_path.clone();
     let connected = manager.register_cli(CliKind::Codex, path.clone()).unwrap();
-    manager.install_cli(CliKind::Codex, true).unwrap();
+    manager
+        .install_cli(CliKind::Codex, true, |_| Ok(()))
+        .unwrap();
     manager.upsert(None, job.clone()).unwrap();
-    let error = manager.uninstall_cli(CliKind::Codex).unwrap_err();
+    let error = manager
+        .uninstall_cli(CliKind::Codex, |_| Ok(()))
+        .unwrap_err();
     assert!(error.contains("먼저 취소"));
     assert_eq!(
         manager.current_settings().unwrap().default_cli,
@@ -90,7 +119,7 @@ fn disconnecting_an_external_cli_protects_reservations_and_clears_the_saved_defa
 
     let id = manager.snapshot().unwrap().schedules[0].id.clone();
     manager.action(id, "cancel").unwrap();
-    let disconnected = manager.uninstall_cli(CliKind::Codex).unwrap();
+    let disconnected = manager.uninstall_cli(CliKind::Codex, |_| Ok(())).unwrap();
     let reopened = SchedulerManager::open(manager.repository.clone()).unwrap();
     let settings = reopened.current_settings().unwrap();
     assert_eq!(

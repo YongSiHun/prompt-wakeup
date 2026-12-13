@@ -79,7 +79,7 @@ fn terminal_script(path: &str, args: &[&str], search_path: &str) -> String {
 }
 
 #[cfg(any(target_os = "macos", test))]
-fn shell_quote(value: &str) -> String {
+pub(super) fn shell_quote(value: &str) -> String {
     format!("'{}'", value.replace('\'', "'\\''"))
 }
 

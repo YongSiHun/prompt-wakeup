@@ -36,14 +36,14 @@ pub async fn install_cli(
     make_default: bool,
 ) -> Result<CliInfo> {
     let manager = manager.inner().clone();
-    blocking(move || manager.install_cli(kind, make_default)).await
+    blocking(move || manager.install_cli(kind, make_default, ai_cli::register_user_path)).await
 }
 
 #[tauri::command]
 pub async fn uninstall_cli(manager: ManagerState<'_>, kind: AgentId) -> Result<CliInfo> {
     let manager = manager.inner().clone();
     blocking(move || match kind {
-        AgentId::BuiltIn(kind) => manager.uninstall_cli(kind),
+        AgentId::BuiltIn(kind) => manager.uninstall_cli(kind, ai_cli::unregister_user_path),
         AgentId::Custom(id) => manager.disconnect_custom_cli(id),
     })
     .await
