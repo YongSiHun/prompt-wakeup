@@ -126,6 +126,74 @@ it("시분초는 숫자 입력으로 저장하고 잘못된 범위를 거부한�
   );
 });
 
+it("시·분이 비면 시간 조절을 막고 빈 초는 00으로 처리한다", () => {
+  render(<ScheduleForm onClose={() => {}} />);
+  const hour = screen.getByLabelText<HTMLInputElement>("시");
+  const minute = screen.getByLabelText<HTMLInputElement>("분");
+  const second = screen.getByLabelText<HTMLInputElement>("초");
+  const later = screen.getByRole<HTMLButtonElement>("button", {
+    name: "1초 늦추기",
+  });
+
+  for (const field of [hour, minute]) {
+    fireEvent.change(field, { target: { value: "" } });
+    expect(later.disabled).toBe(true);
+    fireEvent.change(field, { target: { value: "3" } });
+  }
+  fireEvent.change(second, { target: { value: "" } });
+  fireEvent.click(later);
+  expect([hour.value, minute.value, second.value]).toEqual(["03", "03", "01"]);
+});
+
+it("새 예약 입력칸의 버튼으로 날짜와 시분초를 조절해 저장한다", async () => {
+  render(<ScheduleForm onClose={() => {}} />);
+  const fields = within(
+    screen.getByRole("group", { name: "실행 날짜와 시간" }),
+  );
+  const date = fields.getByLabelText<HTMLInputElement>("날짜");
+  const hour = fields.getByLabelText<HTMLInputElement>("시");
+  const minute = fields.getByLabelText<HTMLInputElement>("분");
+  const second = fields.getByLabelText<HTMLInputElement>("초");
+  fireEvent.change(screen.getByLabelText("요청 내용"), {
+    target: { value: "남은 작업을 실행해 주세요." },
+  });
+  fireEvent.change(date, { target: { value: "2040-02-28" } });
+  fireEvent.change(hour, { target: { value: "23" } });
+  fireEvent.change(minute, { target: { value: "59" } });
+  fireEvent.change(second, { target: { value: "59" } });
+
+  fireEvent.click(fields.getByRole("button", { name: "1초 늦추기" }));
+  expect([date.value, hour.value, minute.value, second.value]).toEqual([
+    "2040-02-29",
+    "00",
+    "00",
+    "00",
+  ]);
+
+  fireEvent.click(fields.getByRole("button", { name: "1분 앞당기기" }));
+  expect([date.value, hour.value, minute.value, second.value]).toEqual([
+    "2040-02-28",
+    "23",
+    "59",
+    "00",
+  ]);
+
+  fireEvent.click(fields.getByRole("button", { name: "1일 늦추기" }));
+  expect(date.value).toBe("2040-02-29");
+  fireEvent.click(fields.getByRole("button", { name: "1시간 늦추기" }));
+  expect(invoke).not.toHaveBeenCalledWith("save_schedule", expect.anything());
+
+  fireEvent.click(screen.getByRole("button", { name: "예약 저장" }));
+  await waitFor(() =>
+    expect(invoke).toHaveBeenCalledWith(
+      "save_schedule",
+      expect.objectContaining({
+        input: expect.objectContaining({ local_time: "2040-03-01T00:59:00" }),
+      }),
+    ),
+  );
+});
+
 it("CLI 연결은 설정에서 안내하고 예약 양식에서는 작업 폴더를 고르게 한다", () => {
   useAppStore.setState({ clis: [] });
   render(<ScheduleForm onClose={() => {}} />);

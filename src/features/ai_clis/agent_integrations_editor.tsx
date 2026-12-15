@@ -144,6 +144,17 @@ function IntegrationForm({
             </div>
           ))}
           <IntegrationHint kind={kind} />
+          <p className="hint">
+            스킬과 MCP 설정 파일은 UTF-8로 저장하세요. 스킬 파일과 MCP 설정
+            파일은 에이전트당 각각 합계 1 MB까지 등록할 수 있으며, 두 목록의
+            파일 경로 합계는 32 KiB까지 저장할 수 있습니다.
+          </p>
+          <p className="hint">
+            여러 MCP 파일에 같은 서버 이름이 있으면 저장할 때 해당 이름과 파일을
+            표시합니다. 파일을 수정하면 다음 실행에 반영됩니다. 직접 연결한
+            CLI의 실행 인수를 변경한 경우 대기 중인 예약도 다시 저장해야 새
+            인수가 적용됩니다.
+          </p>
           {error && (
             <p className="notice error" role="alert">
               {error}

@@ -856,15 +856,66 @@ textarea {
 }
 
 .time-fields {
-  grid-template-columns: minmax(0, 5fr) minmax(0, 4fr);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
 }
 
 .clock-fields {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
+.time-step-field {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.time-step-control {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(2, 24px);
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--control-border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.time-step-control:focus-within {
+  border-color: var(--focus);
+}
+
+.time-step-control :focus-visible {
+  outline-offset: -2px;
+}
+
+.time-step-control input {
+  min-height: 33px;
+  padding: 4px 7px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+}
+
+.time-step-control button {
+  display: grid;
+  min-height: 30px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: var(--subtle);
+  color: var(--muted);
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.time-step-control button:enabled:hover {
+  background: var(--selected);
+  color: var(--accent);
+}
+
 .clock-fields input {
-  padding-inline: 3px;
+  padding-inline: 0;
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
@@ -1170,13 +1221,15 @@ button.help-trigger[aria-expanded="true"] {
   min-width: 0;
 }
 
-.guide-instructions ul {
+.guide-instructions ul,
+.guide-instructions ol {
   margin: 0;
   padding-inline-start: 1.2em;
   line-height: 1.55;
 }
 
-.guide-instructions > ul {
+.guide-instructions > ul,
+.guide-instructions > ol {
   display: grid;
   gap: 16px;
 }
@@ -1452,8 +1505,7 @@ button.help-trigger[aria-expanded="true"] {
     grid-column: 1 / -1;
   }
 
-  .field-grid,
-  .time-fields {
+  .field-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 

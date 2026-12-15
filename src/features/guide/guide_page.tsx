@@ -130,7 +130,9 @@ export function GuidePage({ navigate }: { navigate: (page: Page) => void }) {
             <ul>
               <li>맡길 일과 원하는 결과를 적으세요.</li>
               <li>
-                날짜와 시간을 지정하고 <strong>예약 저장</strong>을 누르세요.
+                날짜와 시간을 직접 입력하거나 각 칸의 <strong>−</strong>,{" "}
+                <strong>+</strong>로 조절하고 <strong>예약 저장</strong>을
+                누르세요.
               </li>
             </ul>
           </li>
@@ -139,6 +141,27 @@ export function GuidePage({ navigate }: { navigate: (page: Page) => void }) {
           예약 시간까지 기기를 켜 두고 절전을 해제하세요. 앱을 닫을 때는{" "}
           <strong>창만 닫기</strong>를 선택하세요.
         </p>
+      </GuideSection>
+      <GuideSection
+        title="데스크톱 앱에서 진행한 작업 이어서 하기"
+        action="후속 작업 예약"
+        onNavigate={() => navigate("schedules")}
+      >
+        <ol>
+          <li>
+            데스크톱 앱을 열고 이어갈 채팅의 딥링크를 복사하세요. Codex에서는
+            채팅 메뉴의 <strong>딥 링크 복사</strong>를 선택하세요.
+          </li>
+          <li>
+            <strong>예약 작업 → 새 예약</strong>에서 이어서 작업할 AI 에이전트와
+            기존 작업 폴더를 선택하세요.
+          </li>
+          <li>
+            <strong>요청 내용</strong>에 지금까지 한 일과 이어서 할 일을
+            적으세요. 복사한 링크가 있다면 원본 채팅을 다시 열 수 있도록 함께
+            붙여 넣으세요.
+          </li>
+        </ol>
       </GuideSection>
       <GuideSection
         title="결과 확인"
