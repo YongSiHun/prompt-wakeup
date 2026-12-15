@@ -159,7 +159,7 @@ export function buildInput(
   if (new TextEncoder().encode(name).byteLength > 300)
     throw new ScheduleInputError("name", "작업 이름이 너무 깁니다.");
   const [first, ...participants] = buildAgents(draft.agents, clis);
-  const workspace = workspaceFields(draft);
+  const workspace = workspaceFields(draft, [first, ...participants]);
   validatePrompt(draft.prompt);
   const { localTime, scheduledAt } = scheduleTime(draft.time);
   return {
@@ -174,7 +174,9 @@ export function buildInput(
   };
 }
 
-function workspaceFields(draft: ScheduleDraft) {
+function workspaceFields(draft: ScheduleDraft, agents: ScheduleAgent[]) {
+  const gemini = agents.some((agent) => agent.cli === "gemini");
+  const canEdit = gemini || agents.some((agent) => agent.cli === "claude");
   if (!draft.directory.trim())
     throw new ScheduleInputError("directory", "작업 폴더를 선택해 주세요.");
   const paths = draft.additionalDirectories.filter(
@@ -183,8 +185,9 @@ function workspaceFields(draft: ScheduleDraft) {
   return {
     working_directory: draft.directory,
     ...(paths.length > 0 && { additional_directories: paths }),
-    ...(draft.approveEdits && { approve_edits: true }),
-    ...(draft.trustGeminiWorkspace && { trust_gemini_workspace: true }),
+    ...(canEdit && draft.approveEdits && { approve_edits: true }),
+    ...(gemini &&
+      draft.trustGeminiWorkspace && { trust_gemini_workspace: true }),
   };
 }
 

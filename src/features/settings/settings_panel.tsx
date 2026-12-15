@@ -99,7 +99,7 @@ function SettingsForm() {
         </div>
         <DirectoryField
           label="기본 작업 폴더"
-          hint="새 예약을 만들 때 이 폴더가 자동으로 입력됩니다."
+          help="새 예약에 자동으로 입력됩니다."
           value={settings.default_directory}
           onChange={(path) => update("default_directory", path)}
         />
@@ -126,8 +126,8 @@ function SettingsForm() {
           </span>
         </label>
         <p id="retention-help" className="hint">
-          비워 두면 현재 보관 기간을 사용합니다. 이 기간이 지나면 실행 기록과
-          결과 파일을 삭제합니다.
+          기간이 지나면 기록과 결과 파일이 삭제됩니다. 비우면 기존 기간을
+          유지합니다.
         </p>
         {error && (
           <p className="notice error" role="alert">

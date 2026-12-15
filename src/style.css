@@ -7,7 +7,9 @@
     "Malgun Gothic",
     "Apple SD Gothic Neo",
     sans-serif;
-  font-size: 15px;
+  font-size: 16px;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
   line-height: 1.55;
   color-scheme: light;
   scrollbar-gutter: stable;
@@ -688,6 +690,34 @@ html:has(dialog[open]) {
   min-width: 0;
 }
 
+.permission-panel {
+  padding: 10px 14px;
+  background: var(--subtle);
+  border-radius: 8px;
+}
+.permission-panel summary,
+.agent-location summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.schedule-permissions {
+  margin-top: 12px;
+  gap: 12px;
+}
+.agent-location {
+  min-width: 0;
+  color: var(--muted);
+}
+.agent-location summary {
+  font-size: 0.85rem;
+  color: inherit;
+}
+.schedule-agent:has(.schedule-checkbox input:checked) {
+  border-color: var(--accent);
+  background: var(--subtle);
+}
 .schedule-agent {
   display: grid;
   gap: 8px;
@@ -734,6 +764,9 @@ html:has(dialog[open]) {
   gap: 8px;
 }
 
+.schedule-role:not(:has(select)) {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
 .schedule-role select {
   width: 100%;
   text-overflow: ellipsis;

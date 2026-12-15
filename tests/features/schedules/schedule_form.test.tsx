@@ -58,7 +58,10 @@ it("예약 수정 시 기존 값과 CLI 경로를 유지한다", async () => {
     "기존 작업",
   );
   const executable = screen.getByText(schedule.cli_path);
-  expect(screen.getByText("CLI 실행 파일").contains(executable)).toBe(true);
+  expect(
+    screen.getByText("CLI 실행 파일").closest("details")?.contains(executable),
+  ).toBe(true);
+  expect(executable.closest("details")?.open).toBe(false);
   expect(
     executable.compareDocumentPosition(screen.getByLabelText("작업 폴더")),
   ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
@@ -373,7 +376,9 @@ function addRole(name: string) {
   fireEvent.click(button);
   const row = within(button.parentElement!.parentElement!);
   return {
-    role: row.getByLabelText<HTMLSelectElement>("역할"),
+    get role() {
+      return row.getByLabelText<HTMLSelectElement>("역할");
+    },
     nickname: row.getByLabelText<HTMLInputElement>("별명"),
   };
 }
@@ -396,12 +401,7 @@ it("역할 추가 버튼으로 지정한 오케스트레이터와 여러 워커�
   expect(screen.queryByLabelText("역할")).toBeNull();
 
   const codex = addRole("Codex CLI");
-  expect(codex.role.value).toBe("worker");
-  expect(
-    within(codex.role).getByRole<HTMLOptionElement>("option", {
-      name: /오케스트레이터/,
-    }).disabled,
-  ).toBe(true);
+  expect(screen.queryByLabelText("역할")).toBeNull();
   fireEvent.change(codex.nickname, { target: { value: "구현 담당" } });
   const gemini = addRole("Gemini CLI");
   fireEvent.change(gemini.role, { target: { value: "orchestrator" } });
@@ -467,11 +467,7 @@ it("다른 에이전트를 해제하면 남은 오케스트레이터를 워커�
     />,
   );
   fireEvent.click(screen.getByRole("checkbox", { name: "Gemini CLI" }));
-  expect(screen.getByLabelText<HTMLSelectElement>("역할").value).toBe("worker");
-  expect(
-    screen.getByRole<HTMLOptionElement>("option", { name: /오케스트레이터/ })
-      .disabled,
-  ).toBe(true);
+  expect(screen.queryByLabelText("역할")).toBeNull();
 });
 
 it("에이전트와 작업 폴더 옆 버튼에서 도움말을 연다", () => {
@@ -487,4 +483,40 @@ it("에이전트와 작업 폴더 옆 버튼에서 도움말을 연다", () => {
   expect(screen.getByRole("tooltip").textContent).toBe(
     "에이전트가 접근할 수 있는 폴더를 지정해주세요",
   );
+});
+
+it("Gemini 권한 도움말을 열고 선택 해제 시 권한을 제외한다", async () => {
+  useAppStore.setState({
+    clis: [
+      makeCli(),
+      makeCli({ kind: "gemini", executable_path: "C:/tools/gemini.cmd" }),
+    ],
+  });
+  const close = vi.fn();
+  render(<ScheduleForm onClose={close} />);
+  const gemini = screen.getByRole("checkbox", { name: "Gemini CLI" });
+  fireEvent.click(gemini);
+  const summary = screen.getByText("Gemini 실행 권한");
+  expect(summary.closest("details")?.open).toBe(false);
+  fireEvent.click(summary);
+  for (const label of ["파일 편집 자동 승인", "Gemini 작업 폴더 신뢰"]) {
+    const button = screen.getByRole("button", { name: label + " 도움말" });
+    fireEvent.click(button);
+    expect(screen.getByRole("tooltip").textContent).toContain("Gemini");
+    fireEvent.keyDown(button, { key: "Escape" });
+    const option = screen.getByLabelText<HTMLInputElement>(label);
+    expect(option.checked).toBe(false);
+    fireEvent.click(option);
+  }
+  fireEvent.click(gemini);
+  fireEvent.change(screen.getByLabelText("요청 내용"), {
+    target: { value: "확인" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "예약 저장" }));
+  await waitFor(() => expect(close).toHaveBeenCalledOnce());
+  const payload = vi
+    .mocked(invoke)
+    .mock.calls.find(([cmd]) => cmd === "save_schedule")?.[1];
+  expect(payload).not.toHaveProperty("input.trust_gemini_workspace");
+  expect(payload).not.toHaveProperty("input.approve_edits");
 });

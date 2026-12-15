@@ -145,11 +145,8 @@ export function ScheduleAgentsField({
           />
         );
       })}
-      {selected.some((agent) => agent.roles.length > 0) && (
-        <p className="hint">
-          에이전트가 한 명이면 워커로 실행합니다. 여러 에이전트를 쓰려면
-          오케스트레이터를 한 명 지정하세요.
-        </p>
+      {count > 1 && !hasLeader && (
+        <p className="hint">+ 버튼으로 오케스트레이터를 한 명 지정하세요.</p>
       )}
       {count >= MAX_SCHEDULE_AGENTS && (
         <p className="hint">AI 에이전트는 최대 30개까지 추가할 수 있습니다.</p>
@@ -208,9 +205,8 @@ function AgentRow({
           key={role.id}
           role={role}
           name={name}
-          leaderDisabled={
-            count === 1 || (hasLeader && role.role !== "orchestrator")
-          }
+          single={count === 1}
+          leaderDisabled={hasLeader && role.role !== "orchestrator"}
           onChange={(next) =>
             onChange(
               agent.roles.map((item) => (item.id === role.id ? next : item)),
@@ -229,38 +225,41 @@ function AgentRow({
 function RoleRow({
   role,
   name,
+  single,
   leaderDisabled,
   onChange,
   onRemove,
 }: {
   role: RoleDraft;
   name: string;
+  single: boolean;
   leaderDisabled: boolean;
   onChange: (role: RoleDraft) => void;
   onRemove: () => void;
 }) {
   return (
     <div className="schedule-role">
-      <label>
-        역할
-        <select
-          data-role-id={role.id}
-          value={role.role}
-          onChange={(event) =>
-            onChange({ ...role, role: event.target.value as AgentRole })
-          }
-        >
-          <option value="worker">
-            워커 (일꾼/작업자) · 배정된 작업이나 일반 요청 실행
-          </option>
-          <option value="orchestrator" disabled={leaderDisabled}>
-            오케스트레이터 (리더/지휘자) · 오케스트레이션에서만 작업 배정
-          </option>
-        </select>
-      </label>
+      {!single && (
+        <label>
+          역할
+          <select
+            data-role-id={role.id}
+            value={role.role}
+            onChange={(event) =>
+              onChange({ ...role, role: event.target.value as AgentRole })
+            }
+          >
+            <option value="worker">워커 · 작업 실행</option>
+            <option value="orchestrator" disabled={leaderDisabled}>
+              오케스트레이터 · 작업 배정
+            </option>
+          </select>
+        </label>
+      )}
       <label>
         별명
         <input
+          data-role-id={single ? role.id : undefined}
           value={role.nickname}
           maxLength={100}
           onChange={(event) =>
@@ -282,9 +281,10 @@ function RoleRow({
 function AgentPath({ cli, path }: { cli: AgentId; path: string }) {
   return (
     <>
-      <p className="hint field-path" title={path}>
-        CLI 실행 파일 <code>{path}</code>
-      </p>
+      <details className="agent-location">
+        <summary>CLI 실행 파일</summary>
+        <code>{path}</code>
+      </details>
       {isCliKind(cli) && <CliReadiness kind={cli} path={path} compact />}
     </>
   );

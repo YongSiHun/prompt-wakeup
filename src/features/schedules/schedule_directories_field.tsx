@@ -36,7 +36,6 @@ export function ScheduleDirectoriesField({
       <DirectoryField
         label="작업 폴더"
         help="에이전트가 접근할 수 있는 폴더를 지정해주세요"
-        hint="에이전트가 이 기본 폴더에서 작업을 시작합니다."
         name="directory"
         required
         validationError={error}

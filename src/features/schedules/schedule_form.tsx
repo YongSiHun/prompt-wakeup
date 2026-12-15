@@ -1,4 +1,5 @@
 import { useId, useState, type FormEvent } from "react";
+import { HelpTip } from "../../components/guided_button";
 import { Modal, ModalCancelButton } from "../../components/modal";
 import { useOperation } from "../../hooks/use_operation";
 import { useAppStore } from "../../stores/app_store";
@@ -115,7 +116,7 @@ export function ScheduleForm({
                 rows={5}
                 value={draft.prompt}
                 onChange={(event) => update("prompt", event.target.value)}
-                placeholder="AI에게 맡길 일과 각 에이전트가 맡을 작업을 적으세요."
+                placeholder="어떤 작업을 맡길까요?"
               />
             </label>
             {feedback.alert("prompt")}
@@ -126,9 +127,7 @@ export function ScheduleForm({
             onChange={(time) => update("time", time)}
           />
           {feedback.alert("time")}
-          <p className="hint">
-            예약 시간에 기기와 PromptWakeup이 켜져 있어야 실행됩니다.
-          </p>
+          <p className="hint">실행 시각까지 기기와 PromptWakeup을 켜 두세요.</p>
           {error && (
             <p className="notice error" role="alert">
               {error}
@@ -163,32 +162,53 @@ function WorkspacePermissions({
 }) {
   const gemini = draft.agents.some((agent) => agent.cli === "gemini");
   const claude = draft.agents.some((agent) => agent.cli === "claude");
+  const enabled = draft.approveEdits || (gemini && draft.trustGeminiWorkspace);
+  const [expanded, setExpanded] = useState(enabled);
   if (!gemini && !claude) return null;
   return (
-    <div className="schedule-permissions">
-      <label className="schedule-checkbox">
-        <input
-          type="checkbox"
-          checked={draft.approveEdits}
-          onChange={(event) => onChange("approveEdits", event.target.checked)}
-        />
-        {gemini && claude
-          ? "Claude와 Gemini 파일 편집 자동 승인"
-          : "파일 편집 자동 승인"}
-      </label>
-      {gemini && (
-        <label className="schedule-checkbox">
-          <input
-            type="checkbox"
-            checked={draft.trustGeminiWorkspace}
-            onChange={(event) =>
-              onChange("trustGeminiWorkspace", event.target.checked)
-            }
+    <details
+      className="permission-panel"
+      open={expanded}
+      onToggle={(event) => setExpanded(event.currentTarget.open)}
+    >
+      <summary>{claude ? "실행 권한" : "Gemini 실행 권한"}</summary>
+      <div className="schedule-permissions">
+        <div className="field-label-row">
+          <label className="schedule-checkbox">
+            <input
+              type="checkbox"
+              checked={draft.approveEdits}
+              onChange={(event) =>
+                onChange("approveEdits", event.target.checked)
+              }
+            />
+            파일 편집 자동 승인
+          </label>
+          <HelpTip
+            label="파일 편집 자동 승인"
+            text="Claude와 Gemini가 예약 실행 중 파일을 수정할 때 승인 요청을 생략합니다. 검토 없이 파일을 수정해도 되는 작업에만 켜세요."
           />
-          Gemini 실행 중 기본 작업 폴더 신뢰
-        </label>
-      )}
-    </div>
+        </div>
+        {gemini && (
+          <div className="field-label-row">
+            <label className="schedule-checkbox">
+              <input
+                type="checkbox"
+                checked={draft.trustGeminiWorkspace}
+                onChange={(event) =>
+                  onChange("trustGeminiWorkspace", event.target.checked)
+                }
+              />
+              Gemini 작업 폴더 신뢰
+            </label>
+            <HelpTip
+              label="Gemini 작업 폴더 신뢰"
+              text="이 예약을 실행하는 동안 Gemini가 기본 작업 폴더의 설정을 신뢰합니다. 출처와 내용을 확인한 폴더에서만 켜세요."
+            />
+          </div>
+        )}
+      </div>
+    </details>
   );
 }
 
